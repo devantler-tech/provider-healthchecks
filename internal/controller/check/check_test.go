@@ -379,32 +379,25 @@ func TestLateInitialize(t *testing.T) {
 		spec v1alpha1.CheckParameters
 		want func(*v1alpha1.CheckParameters)
 	}{
+		// The timeout, schedule, timezone and integrations are never
+		// late-initialized, so a spec can switch the kind later and never
+		// keeps the id of an integration someone deleted.
 		"SimpleCheck": {
 			want: func(p *v1alpha1.CheckParameters) {},
 		},
 		"CronCheck": {
 			seed: cron,
-			want: func(p *v1alpha1.CheckParameters) {
-				p.Timeout, p.Schedule, p.Timezone = nil, ptr.To(every5), ptr.To("UTC")
-			},
+			want: func(p *v1alpha1.CheckParameters) {},
 		},
 		"ScheduleWithoutTimezone": {
 			seed: cron,
 			spec: v1alpha1.CheckParameters{Schedule: ptr.To(every5)},
-			want: func(p *v1alpha1.CheckParameters) {
-				p.Timeout, p.Schedule, p.Timezone = nil, ptr.To(every5), ptr.To("UTC")
-			},
+			want: func(p *v1alpha1.CheckParameters) { p.Schedule = ptr.To(every5) },
 		},
-		// A spec that turns a cron check into a simple one is not given
-		// the schedule, and the other way around.
 		"TimeoutOnCronCheck": {
 			seed: cron,
 			spec: v1alpha1.CheckParameters{Timeout: ptr.To[int64](900)},
 			want: func(p *v1alpha1.CheckParameters) { p.Timeout = ptr.To[int64](900) },
-		},
-		"ScheduleOnSimpleCheck": {
-			spec: v1alpha1.CheckParameters{Schedule: ptr.To(nightly)},
-			want: func(p *v1alpha1.CheckParameters) { p.Timeout, p.Schedule = nil, ptr.To(nightly) },
 		},
 		"SetFieldsAreKept": {
 			spec: v1alpha1.CheckParameters{Name: ptr.To("Renamed"), Channels: &[]string{phone}},
@@ -426,7 +419,7 @@ func TestLateInitialize(t *testing.T) {
 			}
 			want := fullSpec()
 			want.Tags = &[]string{"prod", "web"}
-			want.Channels = &[]string{emailID, phoneID}
+			want.Timeout, want.Channels = nil, nil
 			want.SuccessKeywords = &[]string{"ok", "done"}
 			tc.want(&want)
 			if diff := cmp.Diff(want, cr.Spec.ForProvider); diff != "" {
@@ -456,13 +449,15 @@ func TestLateInitializeEmptyLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"tags":[]`, `"channels":[]`, `"startKeywords":[]`, `"timeout":86400`, `"grace":3600`, `"methods":""`} {
+	for _, key := range []string{`"tags":[]`, `"startKeywords":[]`, `"grace":3600`, `"methods":""`} {
 		if !strings.Contains(string(data), key) {
 			t.Errorf("late-initialized spec %s lacks %s", data, key)
 		}
 	}
-	if strings.Contains(string(data), "schedule") || strings.Contains(string(data), "timezone") {
-		t.Errorf("late-initialized spec %s has a schedule, which a simple check has not", data)
+	for _, key := range []string{"timeout", "schedule", "timezone", "channels"} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("late-initialized spec %s has %s, which is never late-initialized", data, key)
+		}
 	}
 }
 
@@ -490,9 +485,9 @@ func TestCreate(t *testing.T) {
 		t.Errorf("Create (-want +got):\n%s", diff)
 	}
 	// Only the fields the spec sets are sent, the integrations as ids, and
-	// never the API's "unique" upsert.
+	// the API's "unique" upsert on the slug.
 	create := s.RequestsMatching(http.MethodPost, checks)
-	wantBody := map[string]any{"slug": slug, "timeout": 300.0, "grace": 300.0, "channels": emailID + "," + phoneID}
+	wantBody := map[string]any{"slug": slug, "timeout": 300.0, "grace": 300.0, "channels": emailID + "," + phoneID, "unique": []any{"slug"}}
 	if len(create) != 1 {
 		t.Fatalf("create requests = %+v, want 1", create)
 	}
@@ -506,6 +501,81 @@ func TestCreate(t *testing.T) {
 	obs, err := connect().Observe(context.Background(), cr)
 	if err != nil || !obs.ResourceExists || !obs.ResourceUpToDate {
 		t.Errorf("Observe after Create = %+v, %v, want existing and up to date", obs, err)
+	}
+}
+
+// TestCreateRepeated proves that a create Healthchecks saved but whose answer
+// was lost, repeated with the same slug, updates that check instead of adding
+// a second one; and that without a slug no upsert is asked for, so an empty
+// slug cannot match an unrelated check.
+func TestCreateRepeated(t *testing.T) {
+	t.Run("WithSlug", func(t *testing.T) {
+		s, connect := newExternal(t)
+		seed(s)
+		p := fullSpec()
+		p.Description = ptr.To("Changed")
+		cr := check("", p)
+
+		if _, err := connect().Create(context.Background(), cr); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		if id := meta.GetExternalName(cr); id != checkID || len(s.Checks) != 1 {
+			t.Fatalf("external name %q with %d checks, want %q and the one check", id, len(s.Checks), checkID)
+		}
+		if got := s.Checks[checkID].Desc; got != "Changed" {
+			t.Errorf("description %q, want the spec applied to the found check", got)
+		}
+	})
+	for name, s := range map[string]*string{"NoSlug": nil, "EmptySlug": ptr.To("")} {
+		t.Run(name, func(t *testing.T) {
+			srv, connect := newExternal(t)
+			seed(srv).Slug = ""
+			cr := check("", v1alpha1.CheckParameters{Slug: s, Timeout: ptr.To[int64](300)})
+
+			if _, err := connect().Create(context.Background(), cr); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			create := srv.RequestsMatching(http.MethodPost, checks)
+			if len(create) != 1 || create[0].Body["unique"] != nil {
+				t.Fatalf("create requests = %+v, want one without unique", create)
+			}
+			if len(srv.Checks) != 2 {
+				t.Errorf("%d checks, want the seeded one and a new one", len(srv.Checks))
+			}
+		})
+	}
+}
+
+// TestLegacyTimezone proves that a spec with a legacy time zone name matches
+// the canonical name Healthchecks stores for it, so it is not updated forever.
+func TestLegacyTimezone(t *testing.T) {
+	s, connect := newExternal(t)
+	c := seed(s)
+	cron(c)
+	c.TZ = "Europe/Kyiv"
+	p := fullSpec()
+	p.Timeout, p.Schedule, p.Timezone = nil, ptr.To(every5), ptr.To("Europe/Kiev")
+
+	obs, err := connect().Observe(context.Background(), check(checkID, p))
+	if err != nil || !obs.ResourceUpToDate {
+		t.Errorf("Observe = %+v, %v, want up to date", obs, err)
+	}
+}
+
+// TestDeleteWithInvalidExternalName proves that an external name that cannot
+// be a check does not hold up a deletion.
+func TestDeleteWithInvalidExternalName(t *testing.T) {
+	s, connect := newExternal(t)
+	cr := check(slug, fullSpec())
+	now := metav1.Now()
+	cr.SetDeletionTimestamp(&now)
+
+	obs, err := connect().Observe(context.Background(), cr)
+	if err != nil || obs.ResourceExists {
+		t.Errorf("Observe while deleting = %+v, %v, want no check and no error", obs, err)
+	}
+	if len(s.Requests) != 0 {
+		t.Errorf("requests = %v, want none", s.Requests)
 	}
 }
 

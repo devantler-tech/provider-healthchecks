@@ -28,8 +28,9 @@ type ProviderCredentials struct {
 	// Source of the provider credentials. The credentials are a JSON object
 	// with the key "apiKey" (a read-write API key of one Healthchecks project)
 	// and the optional key "baseURL" (default https://healthchecks.io).
-	// A namespaced ProviderConfig supports only Secret, and reads the Secret
-	// from its own namespace whatever secretRef.namespace says.
+	// A namespaced ProviderConfig supports only Secret, reads the Secret from
+	// its own namespace whatever secretRef.namespace says, and may not set
+	// baseURL: a self-hosted Healthchecks needs a ClusterProviderConfig.
 	// +kubebuilder:validation:Enum=Secret;Environment;Filesystem
 	Source xpv2.CredentialsSource `json:"source"`
 

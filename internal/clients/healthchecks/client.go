@@ -162,7 +162,7 @@ func ParseCredentials(data []byte) (Credentials, error) {
 }
 
 // parseURL accepts an https URL, and a plain http one only for a host inside
-// the cluster: a Service name, which is a single label or ends in .svc or
+// the cluster: localhost, or a Service name ending in .svc or
 // .svc.cluster.local. Anywhere else the API key would cross networks
 // unencrypted.
 func parseURL(raw string) (*url.URL, error) {
@@ -171,19 +171,21 @@ func parseURL(raw string) (*url.URL, error) {
 		return nil, errors.New("credentials baseURL must be an absolute https URL, or http for a Service inside the cluster")
 	}
 	if u.Scheme == "http" && !clusterLocal(u.Hostname()) {
-		return nil, fmt.Errorf("credentials baseURL must use https: plain http is allowed only for a Service inside the cluster (a single-label host, or one ending in .svc or .svc.cluster.local), and %q is not one", u.Hostname())
+		return nil, fmt.Errorf("credentials baseURL must use https: plain http is allowed only for localhost or a Service inside the cluster (a host ending in .svc or .svc.cluster.local), and %q is not one", u.Hostname())
 	}
 	return u, nil
 }
 
-// clusterLocal reports whether host is the name of a Service inside the
-// cluster. An IP address never is: it can name any host.
+// clusterLocal reports whether host is localhost or the name of a Service
+// inside the cluster. An IP address never is: it can name any host. Neither
+// is any other single-label name: the resolver tries it with the node's
+// search domains too, which can lead outside the cluster.
 func clusterLocal(host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if host == "" || net.ParseIP(host) != nil {
 		return false
 	}
-	return !strings.Contains(host, ".") || strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".svc.cluster.local")
+	return host == "localhost" || strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".svc.cluster.local")
 }
 
 // A Client talks to one Healthchecks project with one API key.
@@ -344,9 +346,12 @@ func truncate(s string, n int) string {
 	return strings.ToValidUTF8(s[:n], "")
 }
 
-func requireUUID(id string) error {
+// requireUUID returns id in lowercase. Healthchecks routes check URLs by a
+// lowercase UUID only and answers an uppercase one with 404, which would read
+// as "the check is gone".
+func requireUUID(id string) (string, error) {
 	if !IsUUID(id) {
-		return fmt.Errorf("%q is %w", id, ErrInvalidUUID)
+		return "", fmt.Errorf("%q is %w", id, ErrInvalidUUID)
 	}
-	return nil
+	return strings.ToLower(id), nil
 }

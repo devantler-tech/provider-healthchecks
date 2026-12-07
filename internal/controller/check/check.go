@@ -95,6 +95,11 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.Check) (managed.Ext
 		return managed.ExternalObservation{}, nil
 	}
 	if !healthchecks.IsUUID(id) {
+		// No check can have this external name, so a deletion has nothing
+		// to delete and must not be held up by it.
+		if meta.WasDeleted(cr) {
+			return managed.ExternalObservation{}, nil
+		}
 		return managed.ExternalObservation{}, errors.Errorf(errNotUUID, id)
 	}
 
@@ -131,10 +136,19 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.Check) (managed.Ext
 	return obs, nil
 }
 
+// Create creates the check. Crossplane records the external name only after
+// Create returns, so a create that Healthchecks saved but whose answer was
+// lost is repeated. With a slug, Create asks Healthchecks to find the check
+// with that slug first, so the repeat updates the check the first attempt
+// made rather than adding another; without one, a repeat can add a second
+// check. That is also how a spec adopts an existing check with its slug.
 func (e *external) Create(ctx context.Context, cr *v1alpha1.Check) (managed.ExternalCreation, error) {
 	in, err := e.input(ctx, cr.Spec.ForProvider)
 	if err != nil {
 		return managed.ExternalCreation{}, err
+	}
+	if s := cr.Spec.ForProvider.Slug; s != nil && *s != "" {
+		in.Unique = []string{"slug"}
 	}
 	cr.SetConditions(xpv2.Creating())
 	c, err := e.client.CreateCheck(ctx, in)
@@ -217,8 +231,9 @@ func join(items *[]string, f func([]string) string) *string {
 }
 
 // observation returns the status of a check. The ping, update, pause and
-// resume URLs are left out: status is readable by anyone who can read the
-// resource, and the ping URL lets anyone ping the check.
+// resume URLs are left out; the ping URL is in the connection secret. That
+// does not keep the check from being pinged by readers of the resource: its
+// UUID, which is also the external name, is enough to ping it.
 func observation(c *healthchecks.Check) v1alpha1.CheckObservation {
 	return v1alpha1.CheckObservation{
 		UUID:              c.UUID,
@@ -260,7 +275,8 @@ type comparison struct {
 
 // drift returns the spec fields that differ from the check. A field the spec
 // leaves unset is never compared. Tags, integrations and keywords compare as
-// sets; channels are the ids the spec's integrations resolved to.
+// sets; channels are the ids the spec's integrations resolved to; a legacy
+// time zone name compares as the canonical name Healthchecks stores for it.
 func drift(p v1alpha1.CheckParameters, o v1alpha1.CheckObservation, channels []string) []string {
 	var out []string
 	for _, c := range []comparison{
@@ -270,7 +286,7 @@ func drift(p v1alpha1.CheckParameters, o v1alpha1.CheckObservation, channels []s
 		{"description", same(p.Description, o.Description)},
 		{"timeout", samePtr(p.Timeout, o.Timeout)},
 		{"schedule", same(p.Schedule, o.Schedule)},
-		{"timezone", same(p.Timezone, o.Timezone)},
+		{"timezone", p.Timezone == nil || healthchecks.CanonicalTimezone(*p.Timezone) == o.Timezone},
 		{"grace", samePtr(p.Grace, o.Grace)},
 		{"manualResume", samePtr(p.ManualResume, o.ManualResume)},
 		{"methods", same(p.Methods, o.Methods)},
@@ -302,20 +318,22 @@ func sameSet(want *[]string, got []string) bool {
 	return want == nil || healthchecks.SameSet(*want, got)
 }
 
-// lateInitialize fills every field the spec leaves unset from the check and
+// lateInitialize fills the fields the spec leaves unset from the check and
 // reports whether it filled any. The reconciler saves the spec only when the
-// management policies include LateInitialize.
+// management policies include LateInitialize. It leaves out two kinds of
+// field. The timeout, schedule and timezone: a spec given the timeout could
+// not add a schedule later, because the CRD refuses both. And the
+// integrations: their ids would stay in the spec after someone deletes the
+// integration in Healthchecks, and fail every later reconcile.
 func lateInitialize(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bool {
 	filled := []bool{
 		fill(&p.Name, o.Name),
 		fill(&p.Slug, o.Slug),
 		fill(&p.Tags, slices.Clone(nonNil(o.Tags))),
 		fill(&p.Description, o.Description),
-		lateInitializeKind(p, o),
 		fillPtr(&p.Grace, o.Grace),
 		fillPtr(&p.ManualResume, o.ManualResume),
 		fill(&p.Methods, o.Methods),
-		fill(&p.Channels, slices.Clone(nonNil(o.Channels))),
 		fill(&p.StartKeywords, slices.Clone(nonNil(o.StartKeywords))),
 		fill(&p.SuccessKeywords, slices.Clone(nonNil(o.SuccessKeywords))),
 		fill(&p.FailureKeywords, slices.Clone(nonNil(o.FailureKeywords))),
@@ -325,27 +343,6 @@ func lateInitialize(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bo
 		fillPtr(&p.FilterDefaultFail, o.FilterDefaultFail),
 	}
 	return slices.Contains(filled, true)
-}
-
-// lateInitializeKind fills the timeout, or the schedule and its timezone,
-// only when the spec sets neither of the pair it does not ask for: a spec
-// that asks for a timeout never gets the schedule of the cron check it is
-// about to turn into a simple one, and the other way around.
-func lateInitializeKind(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bool {
-	switch {
-	case p.Timeout != nil:
-		return false
-	case p.Schedule != nil:
-		return o.Schedule != "" && fill(&p.Timezone, o.Timezone)
-	case o.Timeout != nil:
-		return fill(&p.Timeout, *o.Timeout)
-	case o.Schedule != "":
-		fill(&p.Schedule, o.Schedule)
-		fill(&p.Timezone, o.Timezone)
-		return true
-	default:
-		return false
-	}
 }
 
 func fill[T any](dst **T, v T) bool {

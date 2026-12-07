@@ -45,7 +45,8 @@ A provider config's credentials are one JSON value: `{"apiKey": "...", "baseURL"
 a **read-write** API key of one Healthchecks project; `baseURL` is optional (default
 `https://healthchecks.io`, a path prefix is kept). The key goes only in the `X-Api-Key` header. A
 namespaced `ProviderConfig` may only read a `Secret` in its own namespace (its `secretRef.namespace` is
-ignored); other credential sources need a `ClusterProviderConfig`.
+ignored) and may only use the default `baseURL`; other credential sources and a self-hosted
+Healthchecks need a `ClusterProviderConfig`.
 
 ## Healthchecks API
 
@@ -57,7 +58,7 @@ Verified against the [API documentation](https://healthchecks.io/docs/api/) and
 | Operation | Endpoint | Answers |
 |---|---|---|
 | Observe | `GET /api/v3/checks/<uuid>` | 200 check; 404 (HTML) when missing |
-| Create  | `POST /api/v3/checks/` | 201 check (200 only with `unique`, never sent) |
+| Create  | `POST /api/v3/checks/` | 201 new check; with `unique` (sent as `["slug"]` when the spec has a slug), 200 and the found check, updated |
 | Update  | `POST /api/v3/checks/<uuid>` | 200 check; omitted fields are unchanged |
 | Delete  | `DELETE /api/v3/checks/<uuid>` | 200; 404 counts as gone |
 | Integrations | `GET /api/v3/channels/` | 200 `{"channels": [{"id", "name", "kind"}]}` |
@@ -67,8 +68,9 @@ Behaviour the code relies on, each mirrored by `healthcheckstest` and covered by
 wrong key is 401 `{"error": "missing api key" | "wrong api key"}`, and a read-only key is refused on
 writes and answered without `uuid`, `ping_url` and `channels` on reads; too many requests is 429; a
 validation failure is 400 `{"error": "..."}`; a collection route without its trailing slash is a
-redirect (the client follows none, so it builds exact paths); a path that is not a UUID is 404, so the
-client refuses non-UUID ids before sending; a check is simple (`timeout` in the response) or cron
+redirect (the client follows none, so it builds exact paths); a path that is not a lowercase UUID is
+404, so the client refuses non-UUID ids before sending and lowercases the rest; `tz` is stored under
+its current name (`check_tz`, `hc/lib/tz.py`); a check is simple (`timeout` in the response) or cron
 (`schedule` and `tz` instead); sending `schedule` makes it cron and sending `timeout` without
 `schedule` makes it simple (`Spec.kind()`, not in the documentation); `channels` in a response is the
 integration ids sorted and comma-joined, `""` for none; integration references are resolved, and
@@ -79,23 +81,31 @@ rejected, before Healthchecks saves anything. Rate limit: about 100 requests a m
 - **The API key never leaks.** Only in the `X-Api-Key` header, never in a URL, body, log line or
   error, and redacted if a proxy echoes it. `TestRequests`, `TestAPIKeyIsRedacted`,
   `TestUnauthorized` and `TestParseCredentials` guard it.
-- **The key leaves the cluster only over TLS.** `baseURL` must be `https`, except a host that looks
-  like a cluster-local Service. `TestPlainHTTPOnlyInsideTheCluster` guards it. No redirect is ever
-  followed: `TestRedirectsAreRefused`.
-- **The ping URL is never in `status`.** It is published only as the connection detail `pingURL`.
-  `TestObserveStatus` and `TestAdoption` guard it.
+- **The key leaves the cluster only over TLS.** `baseURL` must be `https`, except `localhost` and a
+  host ending in `.svc` or `.svc.cluster.local`; never a name without dots, which the node's search
+  domains can resolve outside the cluster. `TestPlainHTTPOnlyInsideTheCluster` guards it. No redirect
+  is ever followed: `TestRedirectsAreRefused`. Only a `ClusterProviderConfig` may set `baseURL`:
+  `TestNewClient`.
+- **The ping URL is not in `status`.** It is published only as the connection detail `pingURL`.
+  `TestObserveStatus` and `TestAdoption` guard it. This is not secrecy: the check's UUID, its external
+  name, pings it too, so the README tells users to limit who may read `Check`s.
+- **A repeated create does not add a check when the spec has a slug.** `Create` sends
+  `unique: ["slug"]` for a non-empty slug, and nothing for none. `TestCreate` and `TestCreateRepeated`
+  guard it.
 - **Only a real 404 means "gone".** A 429, a 401, a redirect, an empty body or a non-UUID external name
   is an error, never "the check does not exist", which would create a second check or release one
   without deleting it. `TestObserveRateLimited`, `TestRateLimited`, `TestInvalidUUIDIsNotSent` and
-  `TestEmptyBodyIsAnError` guard it.
+  `TestEmptyBodyIsAnError` guard it. The one exception is a non-UUID external name on a resource being
+  deleted, which names no check and must not hold up the deletion: `TestDeleteWithInvalidExternalName`.
 - **A read-only key is refused clearly.** `TestReadOnlyKey` guards it.
 - **Only real drift updates.** `Observe` compares only the fields the spec sets; tags, integrations
-  and keywords compare as sets. `TestDrift` covers every field.
+  and keywords compare as sets, and a legacy time zone name as its current one. `TestDrift` covers
+  every field; `TestLegacyTimezone` and `TestCanonicalTimezone` the time zones.
 - **Update sends only what the user set.** `Update` uses the spec as it was before `Observe`
   late-initialized it in the same reconcile. `TestUpdateSendsOnlyManagedFields` guards it.
-- **A timeout spec never gets a schedule, and the other way around.** Late initialization fills the
-  timeout, or the schedule and timezone, only when the spec sets neither of the other pair, so a spec
-  that switches a check's kind stays valid against the CEL rule. `TestSwitchKind` and
+- **Late initialization never fills `timeout`, `schedule`, `timezone` or `channels`.** A filled
+  timeout would make the CEL rule refuse a schedule added later, and a filled integration id would
+  fail every reconcile once someone deletes that integration. `TestSwitchKind` and
   `TestLateInitialize` guard it; `TestLateInitializeEmptyLists` guards that an empty list is saved as
   `[]`.
 - **Integration names resolve before anything is sent.** A name matching no integration or several

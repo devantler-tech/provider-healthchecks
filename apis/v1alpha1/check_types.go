@@ -19,7 +19,8 @@ var (
 // CheckParameters are the configurable fields of a Check. Every field is
 // optional: a field left unset is not managed, and the provider fills it in
 // from the check in Healthchecks (late initialization) when the management
-// policies include LateInitialize. A list set to [] is managed as empty.
+// policies include LateInitialize, except timeout, schedule, timezone and
+// channels. A list set to [] is managed as empty.
 // +kubebuilder:validation:XValidation:rule="!(has(self.timeout) && has(self.schedule))",message="spec.forProvider.timeout and spec.forProvider.schedule are mutually exclusive: a check has a timeout or a schedule"
 // +kubebuilder:validation:XValidation:rule="!has(self.timezone) || has(self.schedule)",message="spec.forProvider.timezone is only allowed with spec.forProvider.schedule"
 type CheckParameters struct {
@@ -64,7 +65,9 @@ type CheckParameters struct {
 	Schedule *string `json:"schedule,omitempty"`
 
 	// Timezone of the schedule, for example Europe/Copenhagen. Healthchecks
-	// uses UTC when none is set. Only allowed together with schedule.
+	// uses UTC when none is set. Only allowed together with schedule. A
+	// legacy name such as Europe/Kiev is stored, and compared, as its
+	// current name.
 	// +kubebuilder:validation:MinLength=1
 	// +optional
 	Timezone *string `json:"timezone,omitempty"`
@@ -133,9 +136,9 @@ type CheckParameters struct {
 }
 
 // CheckObservation are the observable fields of a Check. The check's ping,
-// update, pause and resume URLs are deliberately not among them: the ping URL
-// lets anyone who knows it ping the check, and status is readable by anyone
-// who can read the resource. The ping URL is in the connection secret.
+// update, pause and resume URLs are not among them; the ping URL is in the
+// connection secret. The UUID, which is also the external name, is enough to
+// ping the check, so limit who may read Check resources.
 type CheckObservation struct {
 	// UUID of the check in Healthchecks. It is also the external name.
 	UUID string `json:"uuid,omitempty"`
@@ -237,7 +240,8 @@ type CheckStatus struct {
 // Healthchecks, which notifies its integrations when the pings stop. Its
 // external name is the check's UUID, which Healthchecks assigns on creation;
 // set the crossplane.io/external-name annotation to an existing check's UUID
-// to adopt that check instead of creating one. The check's ping URL is
+// to adopt that check instead of creating one. A Check with a slug also
+// adopts the project's check with that slug. The check's ping URL is
 // published to the connection secret under the key pingURL.
 type Check struct {
 	metav1.TypeMeta   `json:",inline"`

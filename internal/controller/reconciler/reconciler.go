@@ -36,6 +36,9 @@ const (
 	errParseCreds       = "cannot parse credentials"
 	errNewClient        = "cannot create Healthchecks client"
 	errNamespacedSource = "a ProviderConfig must read its credentials from a Secret (spec.credentials.source: Secret with a secretRef); use a ClusterProviderConfig for other sources"
+	// errNamespacedBaseURL does not repeat the base URL, which is part of
+	// the credentials.
+	errNamespacedBaseURL = "a ProviderConfig may only use the hosted Healthchecks: leave baseURL out of its credentials, and use a ClusterProviderConfig for a self-hosted Healthchecks"
 )
 
 // A Tracker records that a managed resource uses its ProviderConfig.
@@ -60,6 +63,13 @@ func NewClient(ctx context.Context, kube client.Client, usage Tracker, mg resour
 	creds, err := healthchecks.ParseCredentials(data)
 	if err != nil {
 		return nil, errors.Wrap(err, errParseCreds)
+	}
+	// A namespaced ProviderConfig talks only to the hosted service. Another
+	// base URL would let whoever can write a Secret in that namespace make
+	// the provider send requests to any address it can reach and report part
+	// of the answer back.
+	if mg.GetProviderConfigReference().Kind == apisv1alpha1.ProviderConfigKind && creds.BaseURL != healthchecks.DefaultBaseURL {
+		return nil, errors.New(errNamespacedBaseURL)
 	}
 	c, err := healthchecks.New(creds, opts...)
 	return c, errors.Wrap(err, errNewClient)

@@ -45,7 +45,8 @@ spec:
           Healthchecks, which notifies its integrations when the pings stop. Its
           external name is the check's UUID, which Healthchecks assigns on creation;
           set the crossplane.io/external-name annotation to an existing check's UUID
-          to adopt that check instead of creating one. The check's ping URL is
+          to adopt that check instead of creating one. A Check with a slug also
+          adopts the project's check with that slug. The check's ping URL is
           published to the connection secret under the key pingURL.
         properties:
           apiVersion:
@@ -73,7 +74,8 @@ spec:
                   CheckParameters are the configurable fields of a Check. Every field is
                   optional: a field left unset is not managed, and the provider fills it in
                   from the check in Healthchecks (late initialization) when the management
-                  policies include LateInitialize. A list set to [] is managed as empty.
+                  policies include LateInitialize, except timeout, schedule, timezone and
+                  channels. A list set to [] is managed as empty.
                 properties:
                   channels:
                     description: |-
@@ -192,7 +194,9 @@ spec:
                   timezone:
                     description: |-
                       Timezone of the schedule, for example Europe/Copenhagen. Healthchecks
-                      uses UTC when none is set. Only allowed together with schedule.
+                      uses UTC when none is set. Only allowed together with schedule. A
+                      legacy name such as Europe/Kiev is stored, and compared, as its
+                      current name.
                     minLength: 1
                     type: string
                 type: object
@@ -266,9 +270,9 @@ spec:
               atProvider:
                 description: |-
                   CheckObservation are the observable fields of a Check. The check's ping,
-                  update, pause and resume URLs are deliberately not among them: the ping URL
-                  lets anyone who knows it ping the check, and status is readable by anyone
-                  who can read the resource. The ping URL is in the connection secret.
+                  update, pause and resume URLs are not among them; the ping URL is in the
+                  connection secret. The UUID, which is also the external name, is enough to
+                  ping the check, so limit who may read Check resources.
                 properties:
                   channels:
                     description: Channels are the ids of the integrations that notify

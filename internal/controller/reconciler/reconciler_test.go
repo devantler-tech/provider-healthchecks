@@ -7,6 +7,8 @@ package reconciler
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -20,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/devantler-tech/provider-healthchecks/apis/v1alpha1"
+	"github.com/devantler-tech/provider-healthchecks/internal/clients/healthchecks"
 	"github.com/devantler-tech/provider-healthchecks/internal/clients/healthchecks/healthcheckstest"
 )
 
@@ -41,6 +44,16 @@ func credentialsSecret(ns, name, url string) *corev1.Secret {
 		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
 		Data:       map[string][]byte{"credentials": []byte(data)},
 	}
+}
+
+// toFake sends every request to the fake, whatever host it names, so that
+// credentials for the hosted service are tested offline.
+type toFake struct{ target *url.URL }
+
+func (t toFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.URL.Scheme, r.URL.Host = t.target.Scheme, t.target.Host
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 func secretSource(ns, name string) v1alpha1.ProviderCredentials {
@@ -74,12 +87,21 @@ func TestNewClient(t *testing.T) {
 		mg      *v1alpha1.Check
 		wantErr string
 	}{
+		// The hosted service; toFake sends its requests to the fake.
 		"ProviderConfig": {
+			objs: []client.Object{
+				credentialsSecret(mrNamespace, "healthchecks", ""),
+				&v1alpha1.ProviderConfig{ObjectMeta: metav1.ObjectMeta{Namespace: mrNamespace, Name: pcName}, Spec: v1alpha1.ProviderConfigSpec{Credentials: secretSource("", "healthchecks")}},
+			},
+			mg: check(v1alpha1.ProviderConfigKind),
+		},
+		"ProviderConfigCannotSetBaseURL": {
 			objs: []client.Object{
 				credentialsSecret(mrNamespace, "healthchecks", s.URL),
 				&v1alpha1.ProviderConfig{ObjectMeta: metav1.ObjectMeta{Namespace: mrNamespace, Name: pcName}, Spec: v1alpha1.ProviderConfigSpec{Credentials: secretSource("", "healthchecks")}},
 			},
-			mg: check(v1alpha1.ProviderConfigKind),
+			mg:      check(v1alpha1.ProviderConfigKind),
+			wantErr: "may only use the hosted Healthchecks",
 		},
 		"ProviderConfigCannotReadAnotherNamespace": {
 			objs: []client.Object{
@@ -123,11 +145,16 @@ func TestNewClient(t *testing.T) {
 			wantErr: "cannot parse credentials",
 		},
 	}
+	target, err := url.Parse(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viaFake := healthchecks.WithHTTPClient(&http.Client{Transport: toFake{target}})
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(tc.objs...).Build()
 			tr := &tracker{}
-			c, err := NewClient(context.Background(), kube, tr, tc.mg)
+			c, err := NewClient(context.Background(), kube, tr, tc.mg, viaFake)
 			if tr.tracked != 1 {
 				t.Errorf("usage tracked %d times, want 1", tr.tracked)
 			}

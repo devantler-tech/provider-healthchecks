@@ -69,6 +69,10 @@ type CheckInput struct {
 	FilterBody        *bool   `json:"filter_body,omitempty"`
 	FilterHTTPBody    *bool   `json:"filter_http_body,omitempty"`
 	FilterDefaultFail *bool   `json:"filter_default_fail,omitempty"`
+	// Unique names the fields by which create finds an existing check:
+	// Healthchecks then updates that check and answers with it instead of
+	// creating another. Update ignores it.
+	Unique []string `json:"unique,omitempty"`
 }
 
 // A Channel is an integration of the project: an email address, a chat
@@ -95,7 +99,8 @@ func decodeCheck(data []byte) (*Check, error) {
 // GetCheck returns the check with the supplied UUID
 // (GET /api/v3/checks/<uuid>). A missing check is ErrNotFound.
 func (c *Client) GetCheck(ctx context.Context, id string) (*Check, error) {
-	if err := requireUUID(id); err != nil {
+	id, err := requireUUID(id)
+	if err != nil {
 		return nil, err
 	}
 	data, err := c.do(ctx, http.MethodGet, c.endpoint(nil, false, "checks", id), nil)
@@ -140,9 +145,8 @@ func (c *Client) ListChecks(ctx context.Context, o ListChecksOptions) ([]Check, 
 	return r.Checks, nil
 }
 
-// CreateCheck creates a check (POST /api/v3/checks/). Healthchecks assigns
-// its UUID. The client never sends the API's "unique" field, so every call
-// creates a new check.
+// CreateCheck creates a check (POST /api/v3/checks/), or, when in.Unique
+// finds one, updates and returns that check. Healthchecks assigns the UUID.
 func (c *Client) CreateCheck(ctx context.Context, in CheckInput) (*Check, error) {
 	data, err := c.do(ctx, http.MethodPost, c.endpoint(nil, true, "checks"), in)
 	if err != nil {
@@ -154,7 +158,8 @@ func (c *Client) CreateCheck(ctx context.Context, in CheckInput) (*Check, error)
 // UpdateCheck changes the fields of in that are set and leaves the rest
 // unchanged (POST /api/v3/checks/<uuid>).
 func (c *Client) UpdateCheck(ctx context.Context, id string, in CheckInput) (*Check, error) {
-	if err := requireUUID(id); err != nil {
+	id, err := requireUUID(id)
+	if err != nil {
 		return nil, err
 	}
 	data, err := c.do(ctx, http.MethodPost, c.endpoint(nil, false, "checks", id), in)
@@ -167,10 +172,11 @@ func (c *Client) UpdateCheck(ctx context.Context, id string, in CheckInput) (*Ch
 // DeleteCheck deletes a check (DELETE /api/v3/checks/<uuid>). A check that is
 // already gone is not an error.
 func (c *Client) DeleteCheck(ctx context.Context, id string) error {
-	if err := requireUUID(id); err != nil {
+	id, err := requireUUID(id)
+	if err != nil {
 		return err
 	}
-	_, err := c.do(ctx, http.MethodDelete, c.endpoint(nil, false, "checks", id), nil)
+	_, err = c.do(ctx, http.MethodDelete, c.endpoint(nil, false, "checks", id), nil)
 	if IsNotFound(err) {
 		return nil
 	}

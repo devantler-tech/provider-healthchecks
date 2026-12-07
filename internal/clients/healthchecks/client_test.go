@@ -128,18 +128,19 @@ func TestParseCredentials(t *testing.T) {
 }
 
 // TestPlainHTTPOnlyInsideTheCluster proves that the client sends the API key
-// unencrypted only to a Service inside the cluster, also when Credentials
+// unencrypted only to localhost or a Service inside the cluster, also when Credentials
 // are built directly rather than parsed.
 func TestPlainHTTPOnlyInsideTheCluster(t *testing.T) {
 	cases := map[string]bool{
 		"https://healthchecks.io":                              true,
 		"https://10.96.0.10":                                   true,
-		"http://healthchecks:8000":                             true,
+		"http://localhost:8000":                                true,
 		"http://healthchecks.monitoring.svc":                   true,
 		"http://healthchecks.monitoring.svc.cluster.local:800": true,
 		"http://HEALTHCHECKS.Monitoring.SVC.cluster.local.":    true,
 		"http://healthchecks.io":                               false,
 		"http://healthchecks.monitoring":                       false,
+		"http://healthchecks:8000":                             false,
 		"http://healthchecks.monitoring.svc.example.com":       false,
 		"http://127.0.0.1:8000":                                false,
 		"http://10.96.0.10":                                    false,

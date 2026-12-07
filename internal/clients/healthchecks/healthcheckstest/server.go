@@ -16,6 +16,7 @@ package healthcheckstest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -118,8 +119,8 @@ type Server struct {
 }
 
 // LocalURL returns the URL of a test server with the host localhost. The
-// client accepts plain http only for a host inside the cluster, such as a
-// single-label name, and refuses it for an IP address like 127.0.0.1.
+// client accepts plain http only for localhost or a Service inside the
+// cluster, and refuses it for an IP address like 127.0.0.1.
 func LocalURL(serverURL string) string {
 	return strings.Replace(serverURL, "://127.0.0.1:", "://localhost:", 1)
 }
@@ -258,11 +259,11 @@ func (s *Server) auth(write bool, next handler) http.HandlerFunc {
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // withCheck finds the check of the path. Django's <uuid:code> converter
-// matches only a UUID, and get_object_or_404 answers a missing check, both
-// with an HTML 404.
+// matches only a lowercase UUID, and get_object_or_404 answers a missing
+// check, both with an HTML 404.
 func (s *Server) withCheck(next func(http.ResponseWriter, *Check, access, map[string]any)) handler {
 	return func(w http.ResponseWriter, r *http.Request, a access, body map[string]any) {
-		id := strings.ToLower(r.PathValue("uuid"))
+		id := r.PathValue("uuid")
 		c, ok := s.Checks[id]
 		if !uuidPattern.MatchString(id) || !ok {
 			writeNotFound(w)
@@ -349,7 +350,19 @@ func (s *Server) getCheck(w http.ResponseWriter, c *Check, a access, _ map[strin
 	writeJSON(w, http.StatusOK, s.checkJSON(c, a))
 }
 
+// createCheck mirrors create_check: with "unique", a check whose listed
+// fields equal the body's is updated and answered with 200 instead of a new
+// check being created. A listed field the body leaves out matches nothing.
 func (s *Server) createCheck(w http.ResponseWriter, _ *http.Request, a access, body map[string]any) {
+	existing, err := s.lookup(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if existing != nil {
+		s.updateCheck(w, existing, a, body)
+		return
+	}
 	c := NewCheck(s.NewID())
 	if err := s.apply(c, body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -357,6 +370,47 @@ func (s *Server) createCheck(w http.ResponseWriter, _ *http.Request, a access, b
 	}
 	s.Checks[c.UUID] = c
 	writeJSON(w, http.StatusCreated, s.checkJSON(c, a))
+}
+
+// uniqueFields are the "unique" fields the fake supports, with the value of
+// each on a check.
+var uniqueFields = map[string]func(*Check) string{
+	"name": func(c *Check) string { return c.Name },
+	"slug": func(c *Check) string { return c.Slug },
+}
+
+// lookup mirrors _lookup for the fields the fake supports, name and slug.
+// Of several matches it returns the one with the smallest UUID, so that tests
+// are deterministic.
+func (s *Server) lookup(body map[string]any) (*Check, error) {
+	v, ok := body["unique"]
+	if !ok {
+		return nil, nil
+	}
+	fields, ok := v.([]any)
+	if !ok {
+		return nil, errors.New("json validation error: unique has the wrong type")
+	}
+	var match []*Check
+	for _, c := range s.Checks {
+		match = append(match, c)
+	}
+	for _, f := range fields {
+		key, _ := f.(string)
+		get, supported := uniqueFields[key]
+		if !supported {
+			return nil, fmt.Errorf("json validation error: unique %q is not supported by the fake", f)
+		}
+		want, present := body[key].(string)
+		if !present {
+			return nil, nil
+		}
+		match = slices.DeleteFunc(match, func(c *Check) bool { return get(c) != want })
+	}
+	if len(match) == 0 {
+		return nil, nil
+	}
+	return slices.MinFunc(match, func(a, b *Check) int { return strings.Compare(a.UUID, b.UUID) }), nil
 }
 
 func (s *Server) updateCheck(w http.ResponseWriter, c *Check, a access, body map[string]any) {

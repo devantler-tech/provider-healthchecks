@@ -49,32 +49,37 @@ Healthchecks API keys belong to one project. Create a **read-write** key in the 
 {"apiKey": "...", "baseURL": "https://healthchecks.io"}
 ```
 
-`baseURL` is optional and defaults to `https://healthchecks.io`; set it to the address of a
-self-hosted Healthchecks. A read-only key is refused with a clear error: Healthchecks hides a check's
-UUID, ping URL and integrations from it, so nothing can be managed with one. The key is sent only in
-the `X-Api-Key` header, never logged and never put in an error.
+`baseURL` is optional and defaults to `https://healthchecks.io`. Set it to the address of a
+self-hosted Healthchecks only in the credentials of a `ClusterProviderConfig`: a namespaced
+`ProviderConfig` with another `baseURL` is refused, so that whoever can write a `Secret` in a
+namespace cannot make the provider send requests to any address it can reach. A read-only key is
+refused with a clear error: Healthchecks hides a check's UUID, ping URL and integrations from it, so
+nothing can be managed with one. The key is sent only in the `X-Api-Key` header, never logged and
+never put in an error.
 
 The `baseURL` must use `https`, because the provider sends the API key there. Plain `http` is
-accepted only for a host that looks like a Service inside the cluster: one with no dots
-(`healthchecks`), or one that ends in `.svc` or `.svc.cluster.local`
-(`healthchecks.monitoring.svc.cluster.local`). An IP address needs `https`. This is a check of the
-name only, so over `http` the key crosses the cluster network in clear: use `https` unless you trust
-that network.
+accepted only for `localhost` and for a host that looks like a Service inside the cluster: one that
+ends in `.svc` or `.svc.cluster.local` (`healthchecks.monitoring.svc.cluster.local`). A name with no
+dots is refused, because the resolver also tries it with the node's search domains, which can lead
+outside the cluster. An IP address needs `https`. This is a check of the name only, so over `http`
+the key crosses the cluster network in clear: use `https` unless you trust that network.
 
 Then point a provider config at it. Start from
 [`examples/providerconfig/`](examples/providerconfig/). One provider config reaches one project; to
 manage checks in several projects, create one provider config per project.
 
 **Whoever may create these resources acts with that project's API key.** A `Check` whose external
-name is another check's UUID adopts that check, and deleting the resource deletes it. So prefer one
-namespace for all checks of a project, with its own `ProviderConfig`:
+name is another check's UUID, or whose slug is another check's slug, adopts that check, and deleting
+the resource deletes it. **Whoever may read them can ping the checks:** a check's UUID, which is its
+external name, is enough to ping it. So prefer one namespace for all checks of a project, with its
+own `ProviderConfig`:
 
 1. Fill in the `Secret` in `providerconfig.yaml` and apply it to that namespace, with its
    `ProviderConfig`. Keep the filled-in file out of Git. The `ProviderConfig` reads only a `Secret`
    in its own namespace.
 2. Set `spec.providerConfigRef: {kind: ProviderConfig, name: healthchecks}` on every `Check`.
 3. Use Kubernetes RBAC so that only the people and controllers who should manage checks may create
-   `Check`s, and only in that namespace.
+   `Check`s, and only in that namespace, and only those who may ping them may read them.
 
 A `ClusterProviderConfig` named `default` (`secret.yaml` and `clusterproviderconfig.yaml`) is used by
 every resource that sets no `spec.providerConfigRef`. Use it only where everyone who may create a
@@ -126,20 +131,25 @@ Things to know:
 
 - **The ping URL is in the connection secret.** The provider writes the check's ping URL to the
   `Secret` named by `writeConnectionSecretToRef`, under the key `pingURL`, for the job that pings it.
-  It is never put in `status`: anyone who knows the URL can ping the check, and `status` is readable
-  by everyone who can read the resource.
+  It is not in `status`, but that does not keep the check secret from readers of the resource: the
+  UUID at the end of the URL is the check's external name. Limit who may read `Check`s.
 - **Adopting an existing check.** Set the `crossplane.io/external-name` annotation to the check's
   UUID (it is the last part of its ping URL) before the first reconcile, and the provider adopts the
-  check instead of creating one. Slugs are not unique in Healthchecks, so a check is never adopted by
-  its slug. Without the annotation the provider creates a check and records the UUID Healthchecks
-  gives it.
-- **A failed create can leave a check behind.** Healthchecks chooses a check's UUID, so if the
-  create request fails after Healthchecks saved the check (a timeout, for example), the retry creates
-  a second check. Delete the extra check in Healthchecks if that happens.
+  check instead of creating one. A `Check` with a `slug` also adopts the project's check with that
+  slug: the provider asks Healthchecks to find it before creating one, and Healthchecks updates and
+  returns it. Slugs are not unique in Healthchecks; if several checks share one, Healthchecks picks
+  one of them. Otherwise the provider creates a check and records the UUID Healthchecks gives it.
+- **Without a slug, a failed create can leave a check behind.** Healthchecks chooses a check's UUID,
+  so if the create request fails after Healthchecks saved the check (a timeout, for example), the
+  retry creates a second check. With a slug, the retry finds the first check instead. Set a slug, or
+  delete the extra check in Healthchecks if that happens.
 - **Unset fields are filled in.** A field left out of `forProvider` is not managed. When the
   management policies include `LateInitialize` (the default `*` does), the provider copies the
   check's current value into the spec, and from then on keeps it. A list set to `[]` is managed as
-  empty: `channels: []` keeps the check without integrations.
+  empty: `startKeywords: []` keeps the check without start keywords. Four fields are never filled
+  in: `timeout`, `schedule` and `timezone`, so that a spec can still switch between a simple and a
+  cron check, and `channels`, so that the spec never keeps the id of an integration someone deletes
+  in Healthchecks.
 - **Integrations by name.** Each `channels` entry is an integration's id or its exact,
   case-sensitive name. The provider looks the names up in the project before it compares or sends
   them, and stops with an error if a name matches no integration or more than one (two integrations
@@ -155,9 +165,10 @@ Things to know:
   switch; it is what Healthchecks' own code does (`hc/api/views.py`, where a timeout without a
   schedule makes the check simple). If a self-hosted Healthchecks behaves differently, the `Check`
   stays out of sync and keeps retrying; switch the check by hand in that case.
-- **Use canonical time zone names.** Healthchecks renames some zones it accepts, such as
-  `Europe/Kiev` to `Europe/Kyiv`. A spec with the old name never matches the check and is updated on
-  every poll.
+- **Legacy time zone names.** Healthchecks stores some zones it accepts under their current name,
+  such as `Europe/Kiev` as `Europe/Kyiv`. The provider compares a legacy name in the spec as the
+  current one, using the table of Healthchecks' own `hc/lib/tz.py`. A self-hosted Healthchecks that
+  renames a zone not in that table keeps the `Check` updating on every poll; use the current name.
 
 ## Rate limits
 
