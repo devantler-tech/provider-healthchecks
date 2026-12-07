@@ -278,7 +278,7 @@ func TestDrift(t *testing.T) {
 		spec func(*v1alpha1.CheckParameters)
 	}{
 		"name":        {spec: func(p *v1alpha1.CheckParameters) { p.Name = ptr.To("Renamed") }},
-		"slug":        {spec: func(p *v1alpha1.CheckParameters) { p.Slug = ptr.To("renamed") }},
+		fieldSlug:     {spec: func(p *v1alpha1.CheckParameters) { p.Slug = ptr.To("renamed") }},
 		"tags":        {spec: func(p *v1alpha1.CheckParameters) { p.Tags = &[]string{"prod"} }},
 		"description": {spec: func(p *v1alpha1.CheckParameters) { p.Description = ptr.To("Other") }},
 		"timeout":     {spec: func(p *v1alpha1.CheckParameters) { p.Timeout = ptr.To[int64](600) }},
@@ -291,7 +291,7 @@ func TestDrift(t *testing.T) {
 		"grace":           {spec: func(p *v1alpha1.CheckParameters) { p.Grace = ptr.To[int64](600) }},
 		"manualResume":    {spec: func(p *v1alpha1.CheckParameters) { p.ManualResume = ptr.To(false) }},
 		"methods":         {spec: func(p *v1alpha1.CheckParameters) { p.Methods = ptr.To("") }},
-		"channels":        {spec: func(p *v1alpha1.CheckParameters) { p.Channels = &[]string{phone} }},
+		fieldChannels:     {spec: func(p *v1alpha1.CheckParameters) { p.Channels = &[]string{phone} }},
 		"startKeywords":   {spec: func(p *v1alpha1.CheckParameters) { p.StartKeywords = &[]string{"begin"} }},
 		"successKeywords": {spec: func(p *v1alpha1.CheckParameters) { p.SuccessKeywords = &[]string{"ok"} }},
 		"failureKeywords": {spec: func(p *v1alpha1.CheckParameters) { p.FailureKeywords = &[]string{} }},

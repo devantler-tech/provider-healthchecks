@@ -27,6 +27,12 @@ import (
 // ConnectionKeyPingURL is the connection secret key of the check's ping URL.
 const ConnectionKeyPingURL = "pingURL"
 
+// Healthchecks field names, as the API and the drift report name them.
+const (
+	fieldSlug     = "slug"
+	fieldChannels = "channels"
+)
+
 const (
 	errNotUUID  = "external name %q is not a Healthchecks check UUID"
 	errGet      = "cannot get Healthchecks check"
@@ -148,7 +154,7 @@ func (e *external) Create(ctx context.Context, cr *v1alpha1.Check) (managed.Exte
 		return managed.ExternalCreation{}, err
 	}
 	if s := cr.Spec.ForProvider.Slug; s != nil && *s != "" {
-		in.Unique = []string{"slug"}
+		in.Unique = []string{fieldSlug}
 	}
 	cr.SetConditions(xpv2.Creating())
 	c, err := e.client.CreateCheck(ctx, in)
@@ -281,7 +287,7 @@ func drift(p v1alpha1.CheckParameters, o v1alpha1.CheckObservation, channels []s
 	var out []string
 	for _, c := range []comparison{
 		{"name", same(p.Name, o.Name)},
-		{"slug", same(p.Slug, o.Slug)},
+		{fieldSlug, same(p.Slug, o.Slug)},
 		{"tags", sameSet(p.Tags, o.Tags)},
 		{"description", same(p.Description, o.Description)},
 		{"timeout", samePtr(p.Timeout, o.Timeout)},
@@ -290,7 +296,7 @@ func drift(p v1alpha1.CheckParameters, o v1alpha1.CheckObservation, channels []s
 		{"grace", samePtr(p.Grace, o.Grace)},
 		{"manualResume", samePtr(p.ManualResume, o.ManualResume)},
 		{"methods", same(p.Methods, o.Methods)},
-		{"channels", p.Channels == nil || healthchecks.SameSet(channels, o.Channels)},
+		{fieldChannels, p.Channels == nil || healthchecks.SameSet(channels, o.Channels)},
 		{"startKeywords", sameSet(p.StartKeywords, o.StartKeywords)},
 		{"successKeywords", sameSet(p.SuccessKeywords, o.SuccessKeywords)},
 		{"failureKeywords", sameSet(p.FailureKeywords, o.FailureKeywords)},
