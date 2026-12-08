@@ -22,11 +22,8 @@ EXCLUDED_DIRECTORIES:
   - megalinter-reports
   - .jscpd
 
-# revive reports "should have a package comment" for every file but one in a
-# package when it is given a list of files, even with the documented file in
-# the list. Given the packages (./...), it checks each package as a whole.
-GO_REVIVE_CLI_LINT_MODE: project
-GO_REVIVE_ARGUMENTS: ./...
+# revive runs with revive.toml: its default rules except package-comments, which
+# staticcheck ST1000 checks per package instead (see revive.toml).
 
 # controller-gen and angryjet output (zz_generated.*.go) and the generated CRDs
 # repeat the same blocks by design. build/ is the Crossplane build submodule.
