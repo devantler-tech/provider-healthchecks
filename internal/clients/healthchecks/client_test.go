@@ -297,6 +297,42 @@ func TestRedirectWithoutLocationIsRefused(t *testing.T) {
 	}
 }
 
+// TestRequestErrorsOmitTheCheckURL proves that an error from the HTTP client
+// names no check. Go's *url.Error repeats the request URL, a check's URL holds
+// its UUID, and the UUID is also its ping URL, which must stay out of the
+// managed resource's conditions and events.
+func TestRequestErrorsOmitTheCheckURL(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	downURL := healthcheckstest.LocalURL(down.URL)
+	down.Close()
+	elsewhere := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(elsewhere.Close)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirecting.Close)
+
+	for name, baseURL := range map[string]string{
+		"Unreachable": downURL,
+		"Redirect":    healthcheckstest.LocalURL(redirecting.URL),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := New(Credentials{APIKey: "k", BaseURL: baseURL})
+			ctx := context.Background()
+			_, getErr := c.GetCheck(ctx, checkID)
+			_, updateErr := c.UpdateCheck(ctx, checkID, CheckInput{})
+			deleteErr := c.DeleteCheck(ctx, checkID)
+			for op, err := range map[string]error{"GetCheck": getErr, "UpdateCheck": updateErr, "DeleteCheck": deleteErr} {
+				if err == nil {
+					t.Errorf("%s: error = nil, want the request to fail", op)
+				} else if strings.Contains(err.Error(), checkID) {
+					t.Errorf("%s: error %q names the check", op, err)
+				}
+			}
+		})
+	}
+}
+
 // TestEmptyBodyIsAnError proves that an empty 200 from something in between
 // is an error, never a check or an empty list.
 func TestEmptyBodyIsAnError(t *testing.T) {

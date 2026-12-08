@@ -265,7 +265,7 @@ func (c *Client) newRequest(ctx context.Context, method, target string, in any) 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil {
-		return nil, err
+		return nil, withoutPath(err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "provider-healthchecks/"+version.Version)
@@ -285,7 +285,7 @@ func (c *Client) do(ctx context.Context, method, target string, in any) ([]byte,
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, withoutPath(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // Nothing useful to do with a close error after a full read.
 	// A redirect without a Location reaches here instead of CheckRedirect.
@@ -354,4 +354,20 @@ func requireUUID(id string) (string, error) {
 		return "", fmt.Errorf("%q is %w", id, ErrInvalidUUID)
 	}
 	return strings.ToLower(id), nil
+}
+
+// withoutPath keeps only the scheme and host of the URL that a *url.Error
+// repeats. A check's URL holds its UUID, which is also its ping URL, and the
+// error reaches the managed resource's conditions and events.
+func withoutPath(err error) error {
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		u, perr := url.Parse(uerr.URL)
+		if perr != nil {
+			uerr.URL = "[redacted]"
+		} else {
+			uerr.URL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+		}
+	}
+	return err
 }
