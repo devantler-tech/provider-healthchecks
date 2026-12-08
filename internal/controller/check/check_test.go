@@ -383,11 +383,11 @@ func TestLateInitialize(t *testing.T) {
 		// late-initialized, so a spec can switch the kind later and never
 		// keeps the id of an integration someone deleted.
 		"SimpleCheck": {
-			want: func(p *v1alpha1.CheckParameters) {},
+			want: func(*v1alpha1.CheckParameters) {},
 		},
 		"CronCheck": {
 			seed: cron,
-			want: func(p *v1alpha1.CheckParameters) {},
+			want: func(*v1alpha1.CheckParameters) {},
 		},
 		"ScheduleWithoutTimezone": {
 			seed: cron,

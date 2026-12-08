@@ -1,0 +1,39 @@
+# MegaLinter configuration for the org's validate-go-project workflow.
+#
+# APPLY_FIXES is off: CI reports findings and never rewrites the branch.
+APPLY_FIXES: none
+FLAVOR_SUGGESTIONS: false
+IGNORE_GITIGNORED_FILES: true
+REPORTERS_MARKDOWN_SUMMARY_TYPE: sections
+LINTER_RULES_PATH: .
+DISABLE_LINTERS:
+  # zizmor runs as its own required check (Scan for Workflow Vulnerabilities)
+  # with GitHub API access; MegaLinter's copy has none and duplicates it.
+  - ACTION_ZIZMOR
+  # Dependency vulnerabilities are gated by the dedicated Vulnerability Scan job
+  # (govulncheck, which reports only advisories the code can reach) and triaged
+  # through Dependabot. These three scan every module in go.sum, reachable or
+  # not, so each new advisory anywhere in the graph would block every PR.
+  - REPOSITORY_GRYPE
+  - REPOSITORY_OSV_SCANNER
+  - REPOSITORY_TRIVY
+
+EXCLUDED_DIRECTORIES:
+  - megalinter-reports
+  - .jscpd
+
+# revive reports "should have a package comment" for every file but one in a
+# package when it is given a list of files, even with the documented file in
+# the list. Given the packages (./...), it checks each package as a whole.
+GO_REVIVE_CLI_LINT_MODE: project
+GO_REVIVE_ARGUMENTS: ./...
+
+# controller-gen and angryjet output (zz_generated.*.go) and the generated CRDs
+# repeat the same blocks by design. build/ is the Crossplane build submodule.
+# Passing --ignore replaces the default list, which skipped the workflows.
+COPYPASTE_JSCPD_ARGUMENTS: '--ignore "**/zz_generated.*.go,**/package/crds/**,**/build/**,**/.github/workflows/**"'
+
+# The release workflow names its own signing identity
+# (https://github.com/<repo>/.github/workflows/<file>@refs/tags/), which is a
+# cosign certificate identity, not a link.
+SPELL_LYCHEE_FILTER_REGEX_EXCLUDE: (\.github/workflows/.*)
