@@ -61,8 +61,18 @@ var ErrReadOnlyKey = errors.New("the API key is read-only; the provider needs a 
 // and would turn the redirect's empty body into "not found".
 var errRedirect = errors.New("healthchecks answered with a redirect, which the provider never follows; set the credentials baseURL to the address Healthchecks serves directly")
 
-func refuseRedirect(*http.Request, []*http.Request) error {
-	return errRedirect
+// dropLocation removes the Location of every redirect before the HTTP client
+// reads it, so the client neither follows nor parses one and do refuses it.
+// Go's client quotes a Location it cannot parse in its error, and that
+// Location could hold a check's UUID.
+type dropLocation struct{ next http.RoundTripper }
+
+func (t dropLocation) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.next.RoundTrip(req)
+	if resp != nil && resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
+		resp.Header.Del("Location")
+	}
+	return resp, err
 }
 
 // ErrInvalidUUID reports an id that is not a UUID. Healthchecks routes check
@@ -199,7 +209,8 @@ type Client struct {
 type Option func(*Client)
 
 // WithHTTPClient replaces the HTTP client, for example to change the timeout.
-// The client still refuses every redirect, whatever h's CheckRedirect says.
+// The client still refuses every redirect, whatever h's CheckRedirect says,
+// because it removes the Location of every redirect h's Transport returns.
 func WithHTTPClient(h *http.Client) Option {
 	return func(c *Client) { c.http = h }
 }
@@ -227,7 +238,10 @@ func New(creds Credentials, opts ...Option) (*Client, error) {
 		o(c)
 	}
 	h := *c.http
-	h.CheckRedirect = refuseRedirect
+	if h.Transport == nil {
+		h.Transport = http.DefaultTransport
+	}
+	h.Transport = dropLocation{next: h.Transport}
 	c.http = &h
 	return c, nil
 }
@@ -288,7 +302,7 @@ func (c *Client) do(ctx context.Context, method, target string, in any) ([]byte,
 		return nil, withoutPath(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // Nothing useful to do with a close error after a full read.
-	// A redirect without a Location reaches here instead of CheckRedirect.
+	// dropLocation leaves every redirect without a Location, so none is followed.
 	if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
 		return nil, errRedirect
 	}

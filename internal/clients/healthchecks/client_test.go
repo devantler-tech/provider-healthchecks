@@ -311,10 +311,17 @@ func TestRequestErrorsOmitTheCheckURL(t *testing.T) {
 		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(redirecting.Close)
+	// Go's client quotes a Location it cannot parse in its error.
+	malformed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", r.URL.Path+"/%zz")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(malformed.Close)
 
 	for name, baseURL := range map[string]string{
-		"Unreachable": downURL,
-		"Redirect":    healthcheckstest.LocalURL(redirecting.URL),
+		"Unreachable":       downURL,
+		"Redirect":          healthcheckstest.LocalURL(redirecting.URL),
+		"MalformedRedirect": healthcheckstest.LocalURL(malformed.URL),
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := New(Credentials{APIKey: "k", BaseURL: baseURL})
