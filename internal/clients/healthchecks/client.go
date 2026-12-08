@@ -374,13 +374,13 @@ func requireUUID(id string) (string, error) {
 // repeats. A check's URL holds its UUID, which is also its ping URL, and the
 // error reaches the managed resource's conditions and events.
 func withoutPath(err error) error {
-	var uerr *url.Error
-	if errors.As(err, &uerr) {
-		u, perr := url.Parse(uerr.URL)
-		if perr != nil {
-			uerr.URL = "[redacted]"
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		u, parseErr := url.Parse(urlErr.URL)
+		if parseErr != nil {
+			urlErr.URL = "[redacted]"
 		} else {
-			uerr.URL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+			urlErr.URL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 		}
 	}
 	return err
