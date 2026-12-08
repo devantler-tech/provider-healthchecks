@@ -1,0 +1,11 @@
+Results of markdownlint linter (version 0.49.1)
+See documentation on https://megalinter.io/10.2.0/descriptors/markdown_markdownlint/
+-----------------------------------------------
+
+❌ [ERROR] for workspace .
+Linter raw log:
+AGENTS.md:28:127 error MD060/table-column-style Table column style [Table pipe does not align with header for style "aligned"]
+AGENTS.md:38:125 error MD060/table-column-style Table column style [Table pipe does not align with header for style "aligned"]
+AGENTS.md:40:128 error MD060/table-column-style Table column style [Table pipe does not align with header for style "aligned"]
+CLAUDE.md:1 error MD041/first-line-heading/first-line-h1 First line in a file should be a top-level heading [Context: "@AGENTS.md"]
+
