@@ -111,17 +111,17 @@ spec:
 
 `spec.forProvider` takes these fields, all optional:
 
-| Field | Healthchecks field | Notes |
-|---|---|---|
-| `name`, `slug`, `description` | `name`, `slug`, `desc` | `slug` is lowercase letters, digits, `_` and `-` |
-| `tags` | `tags` | a list; compared as a set |
-| `timeout` | `timeout` | seconds, 60 to 31536000; makes a simple check |
-| `schedule`, `timezone` | `schedule`, `tz` | cron or OnCalendar; makes a cron check; `timezone` only with `schedule` |
-| `grace` | `grace` | seconds, 60 to 31536000 |
-| `manualResume`, `methods` | `manual_resume`, `methods` | `methods` is `""` or `"POST"` |
-| `channels` | `channels` | integrations, by id or exact name; compared as a set |
-| `startKeywords`, `successKeywords`, `failureKeywords` | `start_kw`, `success_kw`, `failure_kw` | lists; compared as sets |
-| `filterSubject`, `filterBody`, `filterHTTPBody`, `filterDefaultFail` | `filter_*` | booleans |
+| Field                                                                | Healthchecks field                     | Notes                                                                   |
+|----------------------------------------------------------------------|----------------------------------------|-------------------------------------------------------------------------|
+| `name`, `slug`, `description`                                        | `name`, `slug`, `desc`                 | `slug` is lowercase letters, digits, `_` and `-`                        |
+| `tags`                                                               | `tags`                                 | a list; compared as a set                                               |
+| `timeout`                                                            | `timeout`                              | seconds, 60 to 31536000; makes a simple check                           |
+| `schedule`, `timezone`                                               | `schedule`, `tz`                       | cron or OnCalendar; makes a cron check; `timezone` only with `schedule` |
+| `grace`                                                              | `grace`                                | seconds, 60 to 31536000                                                 |
+| `manualResume`, `methods`                                            | `manual_resume`, `methods`             | `methods` is `""` or `"POST"`                                           |
+| `channels`                                                           | `channels`                             | integrations, by id or exact name; compared as a set                    |
+| `startKeywords`, `successKeywords`, `failureKeywords`                | `start_kw`, `success_kw`, `failure_kw` | lists; compared as sets                                                 |
+| `filterSubject`, `filterBody`, `filterHTTPBody`, `filterDefaultFail` | `filter_*`                             | booleans                                                                |
 
 `status.atProvider` shows the check's UUID, `status` (`new`, `up`, `grace`, `down` or `paused`),
 `started`, `lastPing`, `nextPing`, `nPings`, its integrations as ids, and the current value of every

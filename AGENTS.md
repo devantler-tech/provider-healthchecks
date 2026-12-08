@@ -22,22 +22,22 @@ Terraform. It talks to the Healthchecks Management API v3.
 
 ## Repository layout
 
-| Path                                            | Contents                                                                 |
-|-------------------------------------------------|--------------------------------------------------------------------------|
-| `apis/v1alpha1/check_types.go`                  | the `Check` API: fields, validation markers, CEL rules                   |
-| `apis/v1alpha1/providerconfig_types.go`         | `ProviderConfig`, `ClusterProviderConfig`, `ProviderConfigUsage`          |
-| `apis/v1alpha1/zz_generated.*.go`               | **generated** deepcopy and managed-resource methods                      |
-| `package/crds/**`                               | **generated** CRDs                                                       |
-| `apis/validation_test.go`                       | checks `examples/` and the CRD rules against the generated CRDs, offline |
-| `internal/clients/healthchecks`                 | the HTTP client: credentials, one method per endpoint, list helpers      |
-| `internal/clients/healthchecks/healthcheckstest`| an in-memory fake of the API for tests, mirroring its behaviour          |
-| `internal/controller/reconciler`                | what every controller shares: ProviderConfig → client, reconciler wiring |
-| `internal/controller/check`                     | the `Check` controller: `Observe`, `Create`, `Update`, `Delete`          |
-| `internal/controller/config`                    | the `ProviderConfig` and `ClusterProviderConfig` controllers             |
-| `cmd/provider`                                  | the provider binary                                                      |
-| `examples/**`                                   | install, provider config and a `Check` (placeholders only)              |
-| `hack/validate-examples.sh`                     | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)  |
-| `build/`                                        | the `crossplane/build` submodule: make targets for build, lint, test, xpkg |
+| Path                                             | Contents                                                                   |
+|--------------------------------------------------|----------------------------------------------------------------------------|
+| `apis/v1alpha1/check_types.go`                   | the `Check` API: fields, validation markers, CEL rules                     |
+| `apis/v1alpha1/providerconfig_types.go`          | `ProviderConfig`, `ClusterProviderConfig`, `ProviderConfigUsage`           |
+| `apis/v1alpha1/zz_generated.*.go`                | **generated** deepcopy and managed-resource methods                        |
+| `package/crds/**`                                | **generated** CRDs                                                         |
+| `apis/validation_test.go`                        | checks `examples/` and the CRD rules against the generated CRDs, offline   |
+| `internal/clients/healthchecks`                  | the HTTP client: credentials, one method per endpoint, list helpers        |
+| `internal/clients/healthchecks/healthcheckstest` | an in-memory fake of the API for tests, mirroring its behaviour            |
+| `internal/controller/reconciler`                 | what every controller shares: ProviderConfig → client, reconciler wiring   |
+| `internal/controller/check`                      | the `Check` controller: `Observe`, `Create`, `Update`, `Delete`            |
+| `internal/controller/config`                     | the `ProviderConfig` and `ClusterProviderConfig` controllers               |
+| `cmd/provider`                                   | the provider binary                                                        |
+| `examples/**`                                    | install, provider config and a `Check` (placeholders only)                 |
+| `hack/validate-examples.sh`                      | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)    |
+| `build/`                                         | the `crossplane/build` submodule: make targets for build, lint, test, xpkg |
 
 ## Authentication
 
@@ -55,14 +55,14 @@ Verified against the [API documentation](https://healthchecks.io/docs/api/) and
 `create_check`, `update_check`, `delete_check`, `channels`; `hc/api/models.py`: `Check.to_dict`;
 `hc/api/decorators.py`: `authorize`, `authorize_read`):
 
-| Operation | Endpoint | Answers |
-|---|---|---|
-| Observe | `GET /api/v3/checks/<uuid>` | 200 check; 404 (HTML) when missing |
-| Create  | `POST /api/v3/checks/` | 201 new check; with `unique` (sent as `["slug"]` when the spec has a slug), 200 and the found check, updated |
-| Update  | `POST /api/v3/checks/<uuid>` | 200 check; omitted fields are unchanged |
-| Delete  | `DELETE /api/v3/checks/<uuid>` | 200; 404 counts as gone |
-| Integrations | `GET /api/v3/channels/` | 200 `{"channels": [{"id", "name", "kind"}]}` |
-| (unused by the controller) | `GET /api/v3/checks/?slug=&tag=` | 200 `{"checks": [...]}` |
+| Operation                  | Endpoint                         | Answers                                                                                                      |
+|----------------------------|----------------------------------|--------------------------------------------------------------------------------------------------------------|
+| Observe                    | `GET /api/v3/checks/<uuid>`      | 200 check; 404 (HTML) when missing                                                                           |
+| Create                     | `POST /api/v3/checks/`           | 201 new check; with `unique` (sent as `["slug"]` when the spec has a slug), 200 and the found check, updated |
+| Update                     | `POST /api/v3/checks/<uuid>`     | 200 check; omitted fields are unchanged                                                                      |
+| Delete                     | `DELETE /api/v3/checks/<uuid>`   | 200; 404 counts as gone                                                                                      |
+| Integrations               | `GET /api/v3/channels/`          | 200 `{"channels": [{"id", "name", "kind"}]}`                                                                 |
+| (unused by the controller) | `GET /api/v3/checks/?slug=&tag=` | 200 `{"checks": [...]}`                                                                                      |
 
 Behaviour the code relies on, each mirrored by `healthcheckstest` and covered by a test: a missing or
 wrong key is 401 `{"error": "missing api key" | "wrong api key"}`, and a read-only key is refused on
