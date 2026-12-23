@@ -4,11 +4,17 @@ kind: Provider
 metadata:
   name: provider-healthchecks
   annotations:
-    meta.crossplane.io/source: github.com/devantler-tech/provider-healthchecks
+    meta.crossplane.io/maintainer: Devantler Tech <https://devantler.tech>
+    meta.crossplane.io/source: https://github.com/devantler-tech/provider-healthchecks
     meta.crossplane.io/license: Apache-2.0
-    meta.crossplane.io/description: |
-      A native Crossplane provider for Healthchecks.io: cron job and
-      heartbeat checks, on healthchecks.io or a self-hosted Healthchecks.
+    meta.crossplane.io/description: Manage Healthchecks.io cron job and heartbeat checks as Kubernetes resources.
+    meta.crossplane.io/readme: |
+      A native Go Crossplane provider for Healthchecks. It manages cron job and
+      heartbeat checks, on healthchecks.io or on a self-hosted Healthchecks.
+
+      It authenticates with a project's read-write API key from a Kubernetes
+      Secret. Installation and examples:
+      https://github.com/devantler-tech/provider-healthchecks#readme
 spec:
   capabilities:
     - SafeStart
