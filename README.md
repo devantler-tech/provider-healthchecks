@@ -10,6 +10,29 @@ It is a native Crossplane *provider*, the plug-in that teaches Crossplane one ex
 talks to the [Healthchecks Management API v3](https://healthchecks.io/docs/api/) directly, and works
 with the hosted healthchecks.io service and with a self-hosted Healthchecks.
 
+This creates a check that notifies you when a job has not pinged it for ten minutes:
+
+```yaml
+apiVersion: healthchecks.m.crossplane.io/v1alpha1
+kind: Check
+metadata:
+  name: prod-heartbeat
+  namespace: default
+spec:
+  forProvider:
+    name: Production heartbeat
+    slug: prod-heartbeat
+    timeout: 300 # seconds between pings
+    grace: 300 # seconds to wait before alerting
+    channels:
+      - Ops email # the exact name of an integration in Healthchecks
+  # The provider writes the ping URL to this Secret.
+  writeConnectionSecretToRef:
+    name: prod-heartbeat-ping
+```
+
+[Create a check](#create-a-check) lists every field.
+
 ## Install
 
 You need a Kubernetes cluster with Crossplane v2 installed. Apply
