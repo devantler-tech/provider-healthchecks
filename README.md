@@ -13,11 +13,11 @@ with the hosted healthchecks.io service and with a self-hosted Healthchecks.
 ## Install
 
 You need a Kubernetes cluster with Crossplane v2 installed. Apply
-[`examples/install.yaml`](examples/install.yaml), with the tag changed to a
-[released version](https://github.com/devantler-tech/provider-healthchecks/releases):
+[`examples/install.yaml`](examples/install.yaml), which names a recent
+[release](https://github.com/devantler-tech/provider-healthchecks/releases):
 
 ```sh
-kubectl apply -f examples/install.yaml
+kubectl apply -f https://raw.githubusercontent.com/devantler-tech/provider-healthchecks/main/examples/install.yaml
 kubectl get providers.pkg.crossplane.io provider-healthchecks
 ```
 
