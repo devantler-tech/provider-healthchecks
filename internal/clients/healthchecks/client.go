@@ -250,12 +250,10 @@ func New(creds Credentials, opts ...Option) (*Client, error) {
 // about their trailing slash and answer the other form with a redirect, so a
 // collection route passes trailingSlash.
 func (c *Client) endpoint(query url.Values, trailingSlash bool, segments ...string) string {
-	escaped := make([]string, 0, len(segments)+2)
-	escaped = append(escaped, "api", "v3")
+	u := c.base.JoinPath("api", "v3")
 	for _, s := range segments {
-		escaped = append(escaped, url.PathEscape(s))
+		u = u.JoinPath(url.PathEscape(s))
 	}
-	u := c.base.JoinPath(escaped...)
 	if trailingSlash {
 		u.Path += "/"
 	}
