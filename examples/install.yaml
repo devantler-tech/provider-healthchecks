@@ -5,4 +5,4 @@ kind: Provider
 metadata:
   name: provider-healthchecks
 spec:
-  package: ghcr.io/devantler-tech/provider-healthchecks:v1.1.7
+  package: ghcr.io/devantler-tech/provider-healthchecks:v1.1.8
