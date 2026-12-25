@@ -54,6 +54,8 @@
     "errcheck",
     "errchkjson",
     "errorlint",
+    "finalizer",
+    "finalizers",
     "fkirc",
     "fulcio",
     "gitignored",
