@@ -13,6 +13,7 @@ import (
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
+	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
@@ -430,6 +431,42 @@ func TestLateInitialize(t *testing.T) {
 			again, err := connect().Observe(context.Background(), cr)
 			if err != nil || again.ResourceLateInitialized {
 				t.Errorf("second Observe = %+v, %v, want nothing more late-initialized", again, err)
+			}
+		})
+	}
+}
+
+// TestLateInitializePolicy proves that the spec is filled in only when the
+// management policies include LateInitialize. Observe itself must leave it
+// alone otherwise, because the reconciler saves the whole object when it adds
+// its finalizer.
+func TestLateInitializePolicy(t *testing.T) {
+	cases := map[string]struct {
+		policies xpv2.ManagementPolicies
+		want     bool
+	}{
+		"Unset":          {want: true},
+		"All":            {policies: xpv2.ManagementPolicies{xpv2.ManagementActionAll}, want: true},
+		"LateInitialize": {policies: xpv2.ManagementPolicies{xpv2.ManagementActionObserve, xpv2.ManagementActionLateInitialize}, want: true},
+		"ObserveOnly":    {policies: xpv2.ManagementPolicies{xpv2.ManagementActionObserve}},
+		"Without": {policies: xpv2.ManagementPolicies{
+			xpv2.ManagementActionObserve, xpv2.ManagementActionCreate, xpv2.ManagementActionUpdate,
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, connect := newExternal(t)
+			seed(s)
+			spec := v1alpha1.CheckParameters{Slug: ptr.To(slug)}
+			cr := check(checkID, *spec.DeepCopy())
+			cr.SetManagementPolicies(tc.policies)
+
+			obs, err := connect().Observe(context.Background(), cr)
+			if err != nil || !obs.ResourceExists || !obs.ResourceUpToDate || obs.ResourceLateInitialized != tc.want {
+				t.Fatalf("Observe = %+v, %v, want an up-to-date check, late-initialized %t", obs, err, tc.want)
+			}
+			if filled := !cmp.Equal(spec, cr.Spec.ForProvider); filled != tc.want {
+				t.Errorf("spec filled in = %t, want %t: %+v", filled, tc.want, cr.Spec.ForProvider)
 			}
 		})
 	}
