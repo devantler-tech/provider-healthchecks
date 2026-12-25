@@ -138,7 +138,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.Check) (managed.Ext
 	obs.ResourceUpToDate = len(drifted) == 0
 	obs.Diff = strings.Join(drifted, ", ")
 	e.managed = p.DeepCopy()
-	obs.ResourceLateInitialized = lateInitialize(p, cr.Status.AtProvider)
+	obs.ResourceLateInitialized = lateInitializes(cr) && lateInitialize(p, cr.Status.AtProvider)
 	return obs, nil
 }
 
@@ -324,13 +324,20 @@ func sameSet(want *[]string, got []string) bool {
 	return want == nil || healthchecks.SameSet(*want, got)
 }
 
+// lateInitializes reports whether the management policies let the provider fill
+// unset spec fields. Without policies every action is taken. The reconciler saves
+// the whole object when it adds its finalizer, so Observe must check this itself.
+func lateInitializes(cr *v1alpha1.Check) bool {
+	p := cr.GetManagementPolicies()
+	return len(p) == 0 || slices.Contains(p, xpv2.ManagementActionAll) || slices.Contains(p, xpv2.ManagementActionLateInitialize)
+}
+
 // lateInitialize fills the fields the spec leaves unset from the check and
-// reports whether it filled any. The reconciler saves the spec only when the
-// management policies include LateInitialize. It leaves out two kinds of
-// field. The timeout, schedule and timezone: a spec given the timeout could
-// not add a schedule later, because the CRD refuses both. And the
-// integrations: their ids would stay in the spec after someone deletes the
-// integration in Healthchecks, and fail every later reconcile.
+// reports whether it filled any. It leaves out two kinds of field. The timeout,
+// schedule and timezone: a spec given the timeout could not add a schedule later,
+// because the CRD refuses both. And the integrations: their ids would stay in the
+// spec after someone deletes the integration in Healthchecks, and fail every
+// later reconcile.
 func lateInitialize(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bool {
 	filled := []bool{
 		fill(&p.Name, o.Name),
