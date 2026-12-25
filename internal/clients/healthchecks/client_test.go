@@ -41,6 +41,18 @@ func newTestClient(t *testing.T, s *healthcheckstest.Server) *Client {
 	return c
 }
 
+// newHandlerClient returns a client of a server that answers with h.
+func newHandlerClient(t *testing.T, h http.HandlerFunc) *Client {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c, err := New(Credentials{APIKey: "k", BaseURL: healthcheckstest.LocalURL(srv.URL)})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return c
+}
+
 func seedChannels(s *healthcheckstest.Server) {
 	s.Channels = []healthcheckstest.Channel{
 		{ID: emailID, Name: "My Work Email", Kind: "email"},
@@ -343,11 +355,9 @@ func TestRequestErrorsOmitTheCheckURL(t *testing.T) {
 // TestEmptyBodyIsAnError proves that an empty 200 from something in between
 // is an error, never a check or an empty list.
 func TestEmptyBodyIsAnError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	c := newHandlerClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(" \n"))
-	}))
-	t.Cleanup(srv.Close)
-	c, _ := New(Credentials{APIKey: "k", BaseURL: healthcheckstest.LocalURL(srv.URL)})
+	})
 
 	if _, err := c.GetCheck(context.Background(), checkID); err == nil || IsNotFound(err) {
 		t.Errorf("GetCheck error = %v, want an error that is not \"not found\"", err)
@@ -503,16 +513,14 @@ func TestProxyNotFoundIsNotMissingCheck(t *testing.T) {
 		"OtherAnswer": {http.StatusOK, `{}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c := newHandlerClient(t, func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/checks/") {
 					w.WriteHeader(tc.status)
 					_, _ = w.Write([]byte(tc.list))
 					return
 				}
 				w.WriteHeader(http.StatusNotFound)
-			}))
-			t.Cleanup(srv.Close)
-			c, _ := New(Credentials{APIKey: "k", BaseURL: healthcheckstest.LocalURL(srv.URL)})
+			})
 			if _, err := c.GetCheck(context.Background(), checkID); err == nil || IsNotFound(err) != tc.missing {
 				t.Errorf("GetCheck() error = %v, want missing %t", err, tc.missing)
 			}
