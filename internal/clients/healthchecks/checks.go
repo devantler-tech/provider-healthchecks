@@ -6,6 +6,7 @@ package healthchecks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -97,13 +98,17 @@ func decodeCheck(data []byte) (*Check, error) {
 }
 
 // GetCheck returns the check with the supplied UUID
-// (GET /api/v3/checks/<uuid>). A missing check is ErrNotFound.
+// (GET /api/v3/checks/<uuid>). A missing check is ErrNotFound. It is missing
+// only when the project's list confirms the 404, see confirmMissing.
 func (c *Client) GetCheck(ctx context.Context, id string) (*Check, error) {
 	id, err := requireUUID(id)
 	if err != nil {
 		return nil, err
 	}
 	data, err := c.do(ctx, http.MethodGet, c.endpoint(nil, false, "checks", id), nil)
+	if IsNotFound(err) {
+		return nil, c.confirmMissing(ctx, id, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +141,9 @@ func (c *Client) ListChecks(ctx context.Context, o ListChecksOptions) ([]Check, 
 	}
 	if err := decode(data, &r); err != nil {
 		return nil, err
+	}
+	if r.Checks == nil {
+		return nil, errors.New("healthchecks answered without a list of checks")
 	}
 	for _, ch := range r.Checks {
 		if ch.UUID == "" {
@@ -178,9 +186,29 @@ func (c *Client) DeleteCheck(ctx context.Context, id string) error {
 	}
 	_, err = c.do(ctx, http.MethodDelete, c.endpoint(nil, false, "checks", id), nil)
 	if IsNotFound(err) {
-		return nil
+		if err = c.confirmMissing(ctx, id, err); IsNotFound(err) {
+			return nil
+		}
 	}
 	return err
+}
+
+// confirmMissing returns notFound, the 404 answer for the check id, when the
+// project's list of checks lacks id too, and otherwise an error that is not
+// ErrNotFound. Healthchecks answers with a plain web page, which a 404 of a
+// proxy in front of it looks like, so the 404 alone proves nothing.
+func (c *Client) confirmMissing(ctx context.Context, id string, notFound error) error {
+	checks, err := c.ListChecks(ctx, ListChecksOptions{})
+	if err != nil {
+		// Not wrapped: a 404 of the list would read as a missing check.
+		return errors.New("cannot confirm that the check is gone: " + err.Error())
+	}
+	for _, check := range checks {
+		if strings.EqualFold(check.UUID, id) {
+			return errors.New("healthchecks answered HTTP 404 for a check that the project still lists")
+		}
+	}
+	return notFound
 }
 
 // ListChannels returns the project's integrations (GET /api/v3/channels/).

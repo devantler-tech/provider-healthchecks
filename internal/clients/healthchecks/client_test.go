@@ -487,6 +487,42 @@ func TestNotFound(t *testing.T) {
 	}
 }
 
+// TestProxyNotFoundIsNotMissingCheck proves that a 404 means a missing check
+// only once the project's list confirms it. A proxy in front of Healthchecks
+// answers 404 too: reading that as a missing check would create a second one,
+// or release a deleted one that still exists.
+func TestProxyNotFoundIsNotMissingCheck(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  int
+		list    string
+		missing bool
+	}{
+		"NotListed":   {http.StatusOK, `{"checks":[]}`, true},
+		"StillListed": {http.StatusOK, `{"checks":[{"uuid":"` + checkID + `"}]}`, false},
+		"NoList":      {http.StatusNotFound, "404 page not found", false},
+		"OtherAnswer": {http.StatusOK, `{}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/checks/") {
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.list))
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+			}))
+			t.Cleanup(srv.Close)
+			c, _ := New(Credentials{APIKey: "k", BaseURL: healthcheckstest.LocalURL(srv.URL)})
+			if _, err := c.GetCheck(context.Background(), checkID); err == nil || IsNotFound(err) != tc.missing {
+				t.Errorf("GetCheck() error = %v, want missing %t", err, tc.missing)
+			}
+			if err := c.DeleteCheck(context.Background(), checkID); (err == nil) != tc.missing || IsNotFound(err) {
+				t.Errorf("DeleteCheck() error = %v, want success %t", err, tc.missing)
+			}
+		})
+	}
+}
+
 func TestInvalidUUIDIsNotSent(t *testing.T) {
 	s := healthcheckstest.New(t)
 	c := newTestClient(t, s)
