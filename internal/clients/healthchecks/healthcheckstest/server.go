@@ -136,6 +136,16 @@ func New(t testing.TB) *Server {
 	return s
 }
 
+// Handler serves a fake Healthchecks with no checks and the named integrations,
+// for a process that runs longer than one test.
+func Handler(channels ...string) http.Handler {
+	s := &Server{Server: &httptest.Server{}, Checks: map[string]*Check{}}
+	for _, name := range channels {
+		s.Channels = append(s.Channels, Channel{ID: s.NewID(), Name: name, Kind: "email"})
+	}
+	return s.routes()
+}
+
 // NewID returns a fresh, valid UUID in Healthchecks' lowercase form.
 func (s *Server) NewID() string {
 	s.seq++
