@@ -36,7 +36,7 @@ Terraform. It talks to the Healthchecks Management API v3.
 | `internal/controller/config`                     | the `ProviderConfig` and `ClusterProviderConfig` controllers               |
 | `cmd/provider`                                   | the provider binary                                                        |
 | `examples/**`                                    | install, provider config and a `Check` (placeholders only)                 |
-| `hack/first-use.sh`, `hack/fakehealthchecks`     | tries `examples/` in a kind cluster, against the fake API (CI)             |
+| `hack/first-use.sh`, `hack/fake-api`             | tries `examples/` in a kind cluster, against the fake API (CI)             |
 | `hack/validate-examples.sh`                      | applies `examples/` to a throwaway cluster with `--dry-run=server` (CI)    |
 | `build/`                                         | the `crossplane/build` submodule: make targets for build, lint, test, xpkg |
 

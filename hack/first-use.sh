@@ -13,9 +13,9 @@ set -euo pipefail
 
 : "${KIND:=kind}" "${KUBECTL:=kubectl}" "${KIND_CLUSTER_NAME:=local-dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE=fakehealthchecks:first-use
+IMAGE=fake-api:first-use
 API_KEY=fake-read-write-key-placeholder00
-BASE_URL=http://fakehealthchecks.default.svc:8000
+BASE_URL=http://fake-api.default.svc:8000
 
 # Never touch another cluster than the disposable one.
 kubectl() { "${KUBECTL}" --context "kind-${KIND_CLUSTER_NAME}" "$@"; }
@@ -32,13 +32,13 @@ show_state() {
 trap show_state EXIT
 
 echo "==> Starting the fake Healthchecks"
-(cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux go build -o "${work}/fakehealthchecks" ./hack/fakehealthchecks)
-printf 'FROM scratch\nCOPY fakehealthchecks /fakehealthchecks\nUSER 65532\nENTRYPOINT ["/fakehealthchecks"]\n' >"${work}/Dockerfile"
+(cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux go build -o "${work}/fake-api" ./hack/fake-api)
+printf 'FROM scratch\nCOPY fake-api /fake-api\nUSER 65532\nENTRYPOINT ["/fake-api"]\n' >"${work}/Dockerfile"
 docker build --quiet --tag "${IMAGE}" "${work}"
 "${KIND}" load docker-image "${IMAGE}" --name "${KIND_CLUSTER_NAME}"
-kubectl create deployment fakehealthchecks --image="${IMAGE}" --port=8000
-kubectl expose deployment fakehealthchecks --port=8000
-kubectl rollout status deployment/fakehealthchecks --timeout=2m
+kubectl create deployment fake-api --image="${IMAGE}" --port=8000
+kubectl expose deployment fake-api --port=8000
+kubectl rollout status deployment/fake-api --timeout=2m
 
 echo "==> Configuring the provider with the examples"
 sed -e "s|REPLACE_WITH_READ_WRITE_API_KEY|${API_KEY}|" -e "s|https://healthchecks.io|${BASE_URL}|" \

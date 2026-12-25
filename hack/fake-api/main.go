@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Command fakehealthchecks serves the tests' fake Healthchecks on port 8000, so
+// Command fake-api serves the tests' fake Healthchecks on port 8000, so
 // that hack/first-use.sh can try the examples in a cluster without an account.
 package main
 
