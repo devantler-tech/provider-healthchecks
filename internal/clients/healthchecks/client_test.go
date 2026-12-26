@@ -498,32 +498,42 @@ func TestNotFound(t *testing.T) {
 }
 
 // TestProxyNotFoundIsNotMissingCheck proves that a 404 means a missing check
-// only once the project's list confirms it. A proxy in front of Healthchecks
-// answers 404 too: reading that as a missing check would create a second one,
-// or release a deleted one that still exists.
+// only once the project's list and a second answer confirm it. A proxy in
+// front of Healthchecks answers 404 too: reading that as a missing check would
+// create a second one, or release a deleted one that still exists.
 func TestProxyNotFoundIsNotMissingCheck(t *testing.T) {
 	for name, tc := range map[string]struct {
 		status  int
 		list    string
+		again   int // the answer for the check after the list
 		missing bool
 	}{
-		"NotListed":   {http.StatusOK, `{"checks":[]}`, true},
-		"StillListed": {http.StatusOK, `{"checks":[{"uuid":"` + checkID + `"}]}`, false},
-		"NoList":      {http.StatusNotFound, "404 page not found", false},
-		"OtherAnswer": {http.StatusOK, `{}`, false},
+		"NotListed":     {http.StatusOK, `{"checks":[]}`, http.StatusNotFound, true},
+		"StillListed":   {http.StatusOK, `{"checks":[{"uuid":"` + checkID + `"}]}`, http.StatusNotFound, false},
+		"NoList":        {http.StatusNotFound, "404 page not found", http.StatusNotFound, false},
+		"OtherAnswer":   {http.StatusOK, `{}`, http.StatusNotFound, false},
+		"OtherProject":  {http.StatusOK, `{"checks":[]}`, http.StatusForbidden, false},
+		"BackAgain":     {http.StatusOK, `{"checks":[]}`, http.StatusOK, false},
+		"FailsAfterAll": {http.StatusOK, `{"checks":[]}`, http.StatusBadGateway, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			listed := false
 			c := newHandlerClient(t, func(w http.ResponseWriter, r *http.Request) {
-				if strings.HasSuffix(r.URL.Path, "/checks/") {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/checks/"):
+					listed = true
 					w.WriteHeader(tc.status)
 					_, _ = w.Write([]byte(tc.list))
-					return
+				case listed:
+					w.WriteHeader(tc.again)
+				default:
+					w.WriteHeader(http.StatusNotFound)
 				}
-				w.WriteHeader(http.StatusNotFound)
 			})
 			if _, err := c.GetCheck(context.Background(), checkID); err == nil || IsNotFound(err) != tc.missing {
 				t.Errorf("GetCheck() error = %v, want missing %t", err, tc.missing)
 			}
+			listed = false
 			if err := c.DeleteCheck(context.Background(), checkID); (err == nil) != tc.missing || IsNotFound(err) {
 				t.Errorf("DeleteCheck() error = %v, want success %t", err, tc.missing)
 			}
