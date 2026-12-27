@@ -10,30 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/feature"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpfake "github.com/crossplane/crossplane-runtime/v2/pkg/resource/fake"
-	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/tools/record"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/devantler-tech/provider-healthchecks/apis/v1alpha1"
 )
-
-// recordingManager is a fake manager whose events the test reads.
-type recordingManager struct {
-	*xpfake.Manager
-	recorder *record.FakeRecorder
-}
-
-func (m recordingManager) GetEventRecorderFor(string) record.EventRecorder { return m.recorder }
 
 // lineLogger keeps every line with all its values.
 type lineLogger struct {
@@ -56,15 +38,8 @@ func (l lineLogger) WithValues(keysAndValues ...any) logging.Logger {
 // and the resource has an external name in both.
 func TestEventsAndLogsLeaveOutTheExternalName(t *testing.T) {
 	const name = "11111111-2222-4333-8444-555555555555"
-	scheme := runtime.NewScheme()
-	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	cr := &v1alpha1.Check{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "nightly-backup"}}
-	// The API server sets this default. Without it the reconciler is paused.
-	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionAll})
-	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
-	external := managed.TypedExternalClientFns[*v1alpha1.Check]{
+	var lines []string
+	f := newCheckFixture(t, "nightly-backup", lineLogger{lines: &lines}, managed.TypedExternalClientFns[*v1alpha1.Check]{
 		ObserveFn: func(_ context.Context, cr *v1alpha1.Check) (managed.ExternalObservation, error) {
 			return managed.ExternalObservation{ResourceExists: meta.GetExternalName(cr) != ""}, nil
 		},
@@ -75,40 +50,15 @@ func TestEventsAndLogsLeaveOutTheExternalName(t *testing.T) {
 		UpdateFn: func(context.Context, *v1alpha1.Check) (managed.ExternalUpdate, error) {
 			return managed.ExternalUpdate{}, nil
 		},
-		DisconnectFn: func(context.Context) error { return nil },
-	}
-	flags := &feature.Flags{}
-	flags.Enable(feature.EnableBetaManagementPolicies)
-	var lines []string
-	recorder := record.NewFakeRecorder(20)
-	r := newReconciler(recordingManager{&xpfake.Manager{Client: kube, Scheme: scheme}, recorder},
-		controller.Options{Logger: lineLogger{lines: &lines}, Features: flags},
-		Kind{
-			GroupKind: v1alpha1.CheckGroupKind,
-			GVK:       v1alpha1.CheckGroupVersionKind,
-			Options: []managed.ReconcilerOption{managed.WithTypedExternalConnector(
-				managed.TypedExternalConnectorFn[*v1alpha1.Check](func(context.Context, *v1alpha1.Check) (managed.TypedExternalClient[*v1alpha1.Check], error) {
-					return external, nil
-				}))},
-		})
-
-	key := client.ObjectKeyFromObject(cr)
-	for range 2 {
-		if _, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: key}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got := &v1alpha1.Check{}
-	if err := kube.Get(t.Context(), key, got); err != nil {
-		t.Fatal(err)
-	}
-	if meta.GetExternalName(got) != name {
-		t.Fatalf("external name = %q, want %q", meta.GetExternalName(got), name)
+	})
+	f.reconcile(t)
+	if got := meta.GetExternalName(f.reconcile(t)); got != name {
+		t.Fatalf("external name = %q, want %q", got, name)
 	}
 
-	close(recorder.Events)
+	close(f.recorder.Events)
 	var events []string
-	for e := range recorder.Events {
+	for e := range f.recorder.Events {
 		events = append(events, e)
 	}
 	recorded, logged := strings.Join(events, "\n"), strings.Join(lines, "\n")
