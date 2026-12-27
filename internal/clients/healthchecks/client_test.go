@@ -572,7 +572,7 @@ func TestAPIErrorMessage(t *testing.T) {
 		"Truncated": {strings.Repeat("é", 300), strings.Repeat("é", maxErrorMessageBytes/2)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := apiError(http.StatusBadRequest, []byte(tc.body)).Message; got != tc.want {
+			if got := c.apiError(http.StatusBadRequest, []byte(tc.body)).Message; got != tc.want {
 				t.Errorf("message = %q, want %q", got, tc.want)
 			}
 		})
@@ -592,6 +592,26 @@ func TestAPIKeyIsRedacted(t *testing.T) {
 	_, err := c.GetCheck(context.Background(), checkID)
 	if err == nil || strings.Contains(err.Error(), "echoed-placeholder-key") || !strings.Contains(err.Error(), "[redacted]") {
 		t.Errorf("error = %v, want the key redacted", err)
+	}
+}
+
+// TestRepeatedInputIsRedactedBeforeTheCut moves the key and the check's UUID,
+// which a proxy repeats, along the place where a long message is cut. No part of
+// either may stay, wherever the cut falls.
+func TestRepeatedInputIsRedactedBeforeTheCut(t *testing.T) {
+	const key = "echoed-placeholder-key"
+	for _, secret := range []string{key, checkID} {
+		for start := maxErrorMessageBytes - len(secret) - 1; start <= maxErrorMessageBytes; start++ {
+			c := newHandlerClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusBadGateway)
+				_, _ = w.Write([]byte(strings.Repeat("x", start) + secret))
+			})
+			c.apiKey = key
+			_, err := c.GetCheck(context.Background(), checkID)
+			if err == nil || strings.Contains(err.Error(), "x"+secret[:1]) {
+				t.Errorf("%q starts at byte %d: error = %v, want no part of it", secret, start, err)
+			}
+		}
 	}
 }
 

@@ -174,14 +174,14 @@ func newReconciler(mgr ctrl.Manager, o controller.Options, k Kind) *managed.Reco
 	name := managed.ControllerName(k.GroupKind)
 
 	opts := []managed.ReconcilerOption{
-		managed.WithLogger(o.Logger.WithValues("controller", name)),
+		managed.WithLogger(namelessLogger{o.Logger}.WithValues("controller", name)),
 		managed.WithPollInterval(o.PollInterval),
 		// A check UUID is assigned by Healthchecks or chosen by the user to
 		// adopt a check, never derived from the resource name, so the default
 		// name-as-external-name initializer is replaced with none.
 		managed.WithInitializers(),
 		managed.WithFinalizer(newFinalizer(mgr.GetClient())),
-		managed.WithRecorder(event.NewAPIRecorder(mgr.GetEventRecorderFor(name))), //nolint:staticcheck // Crossplane still uses the old events API, see https://github.com/crossplane/crossplane/issues/7152
+		managed.WithRecorder(namelessRecorder{event.NewAPIRecorder(mgr.GetEventRecorderFor(name))}), //nolint:staticcheck // Crossplane still uses the old events API, see https://github.com/crossplane/crossplane/issues/7152
 	}
 	opts = append(opts, k.Options...)
 
