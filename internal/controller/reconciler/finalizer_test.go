@@ -26,50 +26,73 @@ import (
 )
 
 // manager is a fake manager that also records events.
-type manager struct{ *xpfake.Manager }
+type manager struct {
+	*xpfake.Manager
+	recorder *record.FakeRecorder
+}
 
-func (manager) GetEventRecorderFor(string) record.EventRecorder { return record.NewFakeRecorder(10) }
+func (m manager) GetEventRecorderFor(string) record.EventRecorder { return m.recorder }
+
+// checkFixture is one stored Check and the reconciler that Setup uses for its kind.
+type checkFixture struct {
+	kube       client.Client
+	key        client.ObjectKey
+	recorder   *record.FakeRecorder
+	reconciler *managed.Reconciler
+}
+
+func newCheckFixture(t *testing.T, name string, log logging.Logger, external managed.TypedExternalClientFns[*v1alpha1.Check]) checkFixture {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	cr := &v1alpha1.Check{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: name}}
+	// The API server sets this default. Without it the reconciler is paused.
+	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionAll})
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
+	external.DisconnectFn = func(context.Context) error { return nil }
+	flags := &feature.Flags{}
+	flags.Enable(feature.EnableBetaManagementPolicies)
+	recorder := record.NewFakeRecorder(20)
+	return checkFixture{
+		kube: kube, key: client.ObjectKeyFromObject(cr), recorder: recorder,
+		reconciler: newReconciler(manager{&xpfake.Manager{Client: kube, Scheme: scheme}, recorder},
+			controller.Options{Logger: log, Features: flags},
+			Kind{
+				GroupKind: v1alpha1.CheckGroupKind,
+				GVK:       v1alpha1.CheckGroupVersionKind,
+				Options: []managed.ReconcilerOption{managed.WithTypedExternalConnector(
+					managed.TypedExternalConnectorFn[*v1alpha1.Check](func(context.Context, *v1alpha1.Check) (managed.TypedExternalClient[*v1alpha1.Check], error) {
+						return external, nil
+					}))},
+			}),
+	}
+}
+
+// reconcile reconciles the Check and returns it as it is stored then.
+func (f checkFixture) reconcile(t *testing.T) *v1alpha1.Check {
+	t.Helper()
+	if _, err := f.reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: f.key}); err != nil {
+		t.Fatal(err)
+	}
+	got := &v1alpha1.Check{}
+	if err := f.kube.Get(t.Context(), f.key, got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
 
 // TestFirstReconcileKeepsStatus adopts an existing resource with the reconciler
 // that Setup uses. The first reconcile adds the finalizer, and must also store
 // the status that Observe set.
 func TestFirstReconcileKeepsStatus(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := v1alpha1.SchemeBuilder.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	cr := &v1alpha1.Check{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "existing"}}
-	// The API server sets this default. Without it the reconciler is paused.
-	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionAll})
-	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
-	external := managed.TypedExternalClientFns[*v1alpha1.Check]{
+	got := newCheckFixture(t, "existing", logging.NewNopLogger(), managed.TypedExternalClientFns[*v1alpha1.Check]{
 		ObserveFn: func(_ context.Context, cr *v1alpha1.Check) (managed.ExternalObservation, error) {
 			cr.SetConditions(xpv2.Available())
 			return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
 		},
-		DisconnectFn: func(context.Context) error { return nil },
-	}
-	flags := &feature.Flags{}
-	flags.Enable(feature.EnableBetaManagementPolicies)
-	r := newReconciler(manager{&xpfake.Manager{Client: kube, Scheme: scheme}},
-		controller.Options{Logger: logging.NewNopLogger(), Features: flags},
-		Kind{
-			GroupKind: v1alpha1.CheckGroupKind,
-			GVK:       v1alpha1.CheckGroupVersionKind,
-			Options: []managed.ReconcilerOption{managed.WithTypedExternalConnector(
-				managed.TypedExternalConnectorFn[*v1alpha1.Check](func(context.Context, *v1alpha1.Check) (managed.TypedExternalClient[*v1alpha1.Check], error) {
-					return external, nil
-				}))},
-		})
-
-	key := client.ObjectKeyFromObject(cr)
-	if _, err := r.Reconcile(t.Context(), reconcile.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	got := &v1alpha1.Check{}
-	if err := kube.Get(t.Context(), key, got); err != nil {
-		t.Fatal(err)
-	}
+	}).reconcile(t)
 	if !meta.FinalizerExists(got, managed.FinalizerName) {
 		t.Errorf("finalizers = %v, want %s", got.GetFinalizers(), managed.FinalizerName)
 	}
