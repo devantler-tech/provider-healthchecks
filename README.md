@@ -35,6 +35,8 @@ The [reference](docs/reference.md#the-fields-of-a-check) lists every field.
 
 ## Install
 
+Browse published package versions on the [Upbound Marketplace](https://marketplace.upbound.io/providers/devantler-tech/provider-healthchecks).
+
 You need a Kubernetes cluster with Crossplane v2 installed. Apply
 [`examples/install.yaml`](examples/install.yaml), which names a recent
 [release](https://github.com/devantler-tech/provider-healthchecks/releases):
