@@ -90,6 +90,9 @@ rejected, before Healthchecks saves anything. Rate limit: about 100 requests a m
 - **The ping URL is not in `status`.** It is published only as the connection detail `pingURL`.
   `TestObserveStatus` and `TestAdoption` guard it. This is not secrecy: the check's UUID, its external
   name, pings it too, so the README tells users to limit who may read `Check`s.
+- **Events and logs leave the external name out.** crossplane-runtime adds it to both; `nameless.go`
+  drops it. `TestEventsAndLogsLeaveOutTheExternalName` and `TestRepeatedInputIsRedactedBeforeTheCut`
+  guard it.
 - **A repeated create does not add a check when the spec has a slug.** `Create` sends
   `unique: ["slug"]` for a non-empty slug, and nothing for none. `TestCreate` and `TestCreateRepeated`
   guard it.

@@ -90,8 +90,8 @@ manage checks in several projects, create one provider config per project.
 **Whoever may create these resources acts with that project's API key.** A `Check` whose external
 name is another check's UUID, or whose slug is another check's slug, adopts that check, and deleting
 the resource deletes it. **Whoever may read them can ping the checks:** a check's UUID, which is its
-external name, is enough to ping it. So prefer one namespace for all checks of a project, with its
-own `ProviderConfig`:
+external name, is enough to ping it. The provider leaves it out of its Events and logs. So prefer one
+namespace for all checks of a project, with its own `ProviderConfig`:
 
 1. Fill in the `Secret` in `providerconfig.yaml` and apply it to that namespace, with its
    `ProviderConfig`. Keep the filled-in file out of Git. The `ProviderConfig` reads only a `Secret`

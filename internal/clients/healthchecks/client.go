@@ -80,7 +80,12 @@ func (t dropLocation) RoundTrip(req *http.Request) (*http.Response, error) {
 // "the check is gone", so the client refuses to send it.
 var ErrInvalidUUID = errors.New("not a Healthchecks check UUID")
 
-var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+const uuidForm = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
+
+var (
+	uuidPattern = regexp.MustCompile(`^` + uuidForm + `$`)
+	uuidInText  = regexp.MustCompile(uuidForm)
+)
 
 // IsUUID reports whether s has the form of a UUID, the form of every check
 // and integration id.
@@ -312,10 +317,8 @@ func (c *Client) do(ctx context.Context, method, target string, in any) ([]byte,
 		return nil, fmt.Errorf("the Healthchecks response is larger than %d bytes", maxResponseBytes)
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
-		e := apiError(resp.StatusCode, data)
-		// Healthchecks never repeats the key, but a proxy in between might.
-		e.Message = strings.ReplaceAll(e.Message, c.apiKey, "[redacted]")
-		e.RetryAfter = truncate(resp.Header.Get("Retry-After"), 50)
+		e := c.apiError(resp.StatusCode, data)
+		e.RetryAfter = truncate(c.redact(resp.Header.Get("Retry-After")), 50)
 		return nil, e
 	}
 	return data, nil
@@ -336,7 +339,7 @@ func decode(data []byte, out any) error {
 
 // apiError reads Healthchecks' {"error": "..."} body, or the start of any
 // other body.
-func apiError(status int, data []byte) *APIError {
+func (c *Client) apiError(status int, data []byte) *APIError {
 	var b struct {
 		Error string `json:"error"`
 	}
@@ -347,7 +350,15 @@ func apiError(status int, data []byte) *APIError {
 	if msg == "" {
 		msg = strings.TrimSpace(string(data))
 	}
-	return &APIError{StatusCode: status, Message: truncate(msg, maxErrorMessageBytes)}
+	return &APIError{StatusCode: status, Message: truncate(c.redact(msg), maxErrorMessageBytes)}
+}
+
+// redact removes the API key and every UUID from s, the text of an answer.
+// Healthchecks never repeats its input, but a proxy in between might. Redact
+// before truncate, which could leave a part that no longer matches.
+func (c *Client) redact(s string) string {
+	s = strings.ReplaceAll(s, c.apiKey, "[redacted]")
+	return uuidInText.ReplaceAllString(s, "[redacted]")
 }
 
 // truncate cuts s to at most n bytes without splitting a character.
