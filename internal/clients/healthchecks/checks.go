@@ -99,7 +99,7 @@ func decodeCheck(data []byte) (*Check, error) {
 
 // GetCheck returns the check with the supplied UUID
 // (GET /api/v3/checks/<uuid>). A missing check is ErrNotFound. It is missing
-// only when the project's list confirms the 404, see confirmMissing.
+// only when confirmMissing confirms the 404.
 func (c *Client) GetCheck(ctx context.Context, id string) (*Check, error) {
 	id, err := requireUUID(id)
 	if err != nil {
@@ -194,9 +194,11 @@ func (c *Client) DeleteCheck(ctx context.Context, id string) error {
 }
 
 // confirmMissing returns notFound, the 404 answer for the check id, when the
-// project's list of checks lacks id too, and otherwise an error that is not
-// ErrNotFound. Healthchecks answers with a plain web page, which a 404 of a
-// proxy in front of it looks like, so the 404 alone proves nothing.
+// project's list of checks lacks id and Healthchecks answers 404 once more, and
+// otherwise an error that is not ErrNotFound. Healthchecks answers with a plain
+// web page, which a 404 of a proxy in front of it looks like, so one 404 proves
+// nothing. The list proves that Healthchecks itself answers again. It cannot
+// show a check that was moved to another project, which the last request can.
 func (c *Client) confirmMissing(ctx context.Context, id string, notFound error) error {
 	checks, err := c.ListChecks(ctx, ListChecksOptions{})
 	if err != nil {
@@ -208,7 +210,15 @@ func (c *Client) confirmMissing(ctx context.Context, id string, notFound error) 
 			return errors.New("healthchecks answered HTTP 404 for a check that the project still lists")
 		}
 	}
-	return notFound
+	_, err = c.do(ctx, http.MethodGet, c.endpoint(nil, false, "checks", id), nil)
+	switch {
+	case err == nil:
+		return errors.New("healthchecks answered HTTP 404 for a check that exists")
+	case IsNotFound(err):
+		return notFound
+	default:
+		return errors.New("cannot confirm that the check is gone: " + err.Error())
+	}
 }
 
 // ListChannels returns the project's integrations (GET /api/v3/channels/).
