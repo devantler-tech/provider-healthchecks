@@ -347,9 +347,12 @@ func (s *Server) listChecks(w http.ResponseWriter, r *http.Request, a access, _ 
 }
 
 func hasTags(tags string, want []string) bool {
-	have := strings.Fields(tags)
+	have := strings.Split(tags, " ")
+	for i, tag := range have {
+		have[i] = strings.TrimSpace(tag)
+	}
 	for _, t := range want {
-		if !slices.Contains(have, t) {
+		if t == "" || !slices.Contains(have, t) {
 			return false
 		}
 	}

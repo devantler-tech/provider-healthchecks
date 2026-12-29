@@ -9,6 +9,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
@@ -111,6 +112,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.Check) (managed.Ext
 
 	c, err := e.client.GetCheck(ctx, id)
 	if healthchecks.IsNotFound(err) {
+		cr.SetConditions(xpv2.Unavailable().WithMessage("Healthchecks check not found"))
 		return managed.ExternalObservation{}, nil
 	}
 	if err != nil {
@@ -342,7 +344,7 @@ func lateInitialize(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bo
 	filled := []bool{
 		fill(&p.Name, o.Name),
 		fill(&p.Slug, o.Slug),
-		fill(&p.Tags, slices.Clone(nonNil(o.Tags))),
+		fillTags(&p.Tags, o.Tags),
 		fill(&p.Description, o.Description),
 		fillPtr(&p.Grace, o.Grace),
 		fillPtr(&p.ManualResume, o.ManualResume),
@@ -356,6 +358,17 @@ func lateInitialize(p *v1alpha1.CheckParameters, o v1alpha1.CheckObservation) bo
 		fillPtr(&p.FilterDefaultFail, o.FilterDefaultFail),
 	}
 	return slices.Contains(filled, true)
+}
+
+// Healthchecks permits tabs inside a tag, but the spec disallows whitespace.
+// Copying only the other tags would remove this one on the next update.
+func fillTags(dst **[]string, tags []string) bool {
+	for _, tag := range tags {
+		if strings.IndexFunc(tag, unicode.IsSpace) >= 0 {
+			return false
+		}
+	}
+	return fill(dst, slices.Clone(nonNil(tags)))
 }
 
 func fill[T any](dst **T, v T) bool {
