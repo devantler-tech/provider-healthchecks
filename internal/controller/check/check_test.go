@@ -734,3 +734,25 @@ func TestAdoption(t *testing.T) {
 		t.Errorf("connection details = %v, want the ping URL", obs.ConnectionDetails)
 	}
 }
+
+func TestObserveOnlyCheckDisappears(t *testing.T) {
+	s, connect := newExternal(t)
+	cr := check(checkID, fullSpec())
+	cr.SetManagementPolicies(xpv2.ManagementPolicies{xpv2.ManagementActionObserve})
+	for _, present := range []bool{true, false, true} {
+		if present {
+			seed(s)
+		} else {
+			delete(s.Checks, checkID)
+		}
+		obs, err := connect().Observe(t.Context(), cr)
+		if err != nil || obs.ResourceExists != present {
+			t.Fatalf("present=%t: Observe returned %+v, %v", present, obs, err)
+		}
+		ready := cr.GetCondition(xpv2.TypeReady)
+		if present && ready.Status != xpv2.Available().Status ||
+			!present && (ready.Status != xpv2.Unavailable().Status || ready.Message == "") {
+			t.Errorf("present=%t: Ready = %+v", present, ready)
+		}
+	}
+}

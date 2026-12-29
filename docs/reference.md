@@ -32,6 +32,10 @@ the key crosses the cluster network in clear: use `https` unless you trust that 
 `started`, `lastPing`, `nextPing`, `nPings`, its integrations as ids, and the current value of every
 field above.
 
+`Ready` tells you whether the provider found the check. A monitor can be down and still exist.
+If Healthchecks reports the check missing, `Ready` becomes false even under
+`managementPolicies: [Observe]`. It becomes true again when the provider finds the check.
+
 ## Things to know
 
 - **The ping URL is in the connection secret.** The provider writes the check's ping URL to the

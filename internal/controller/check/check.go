@@ -111,6 +111,7 @@ func (e *external) Observe(ctx context.Context, cr *v1alpha1.Check) (managed.Ext
 
 	c, err := e.client.GetCheck(ctx, id)
 	if healthchecks.IsNotFound(err) {
+		cr.SetConditions(xpv2.Unavailable().WithMessage("Healthchecks check not found"))
 		return managed.ExternalObservation{}, nil
 	}
 	if err != nil {
