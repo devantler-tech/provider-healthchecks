@@ -59,6 +59,10 @@ If Healthchecks reports the check missing, `Ready` becomes false even under
   in: `timeout`, `schedule` and `timezone`, so that a spec can still switch between a simple and a
   cron check, and `channels`, so that the spec never keeps the id of an integration someone deletes
   in Healthchecks.
+- **Tags on imported checks.** Healthchecks separates tags at ordinary spaces. A tab inside
+  a tag stays part of that tag. The spec disallows whitespace inside a tag, so if any tag
+  contains it, the provider shows the complete list in status and leaves an omitted `tags`
+  field unset. Set `tags` explicitly to replace that list.
 - **Integrations by name.** Each `channels` entry is an integration's id or its exact,
   case-sensitive name. The provider looks the names up in the project before it compares or sends
   them, and stops with an error if a name matches no integration or more than one (two integrations

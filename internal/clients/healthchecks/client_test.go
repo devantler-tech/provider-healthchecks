@@ -739,6 +739,20 @@ func TestListChecks(t *testing.T) {
 	}
 }
 
+func TestTagFilterKeepsInternalTabs(t *testing.T) {
+	s := healthcheckstest.New(t)
+	ch := healthcheckstest.NewCheck(checkID)
+	ch.Tags = "  night\tdb\n   web  "
+	s.Checks[checkID] = ch
+	c := newTestClient(t, s)
+	for tag, want := range map[string]int{"night": 0, "db": 0, "night\tdb": 1, "web": 1} {
+		got, err := c.ListChecks(t.Context(), ListChecksOptions{Tags: []string{tag}})
+		if err != nil || len(got) != want {
+			t.Errorf("filter %q returned %d checks, %v, want %d", tag, len(got), err, want)
+		}
+	}
+}
+
 func TestResolveChannels(t *testing.T) {
 	s := healthcheckstest.New(t)
 	seedChannels(s)

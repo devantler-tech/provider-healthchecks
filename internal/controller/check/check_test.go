@@ -374,6 +374,44 @@ func TestSwitchKind(t *testing.T) {
 	})
 }
 
+func TestTagDriftUsesTheSameSeparatorAsHealthchecks(t *testing.T) {
+	s, connect := newExternal(t)
+	seed(s).Tags = "night\tdb"
+	cr := check(checkID, v1alpha1.CheckParameters{Tags: &[]string{"night", "db"}})
+	obs := reconcile(t, connect, cr)
+	if obs.ResourceUpToDate || obs.Diff != "tags" {
+		t.Errorf("first observation = %+v, want tag drift", obs)
+	}
+	if !reconcile(t, connect, cr).ResourceUpToDate {
+		t.Error("the corrected tags still differ")
+	}
+	updates := s.RequestsMatching(http.MethodPost, checks+checkID)
+	if len(updates) != 1 || updates[0].Body["tags"] != "night db" {
+		t.Errorf("updates = %+v, want one correction to two space-separated tags", updates)
+	}
+}
+
+func TestOmittedTagsStayUnmanagedWhenOneCannotFitTheSpec(t *testing.T) {
+	s, connect := newExternal(t)
+	seed(s).Tags = "  night\tdb\n   web  "
+	cr := check(checkID, v1alpha1.CheckParameters{})
+	reconcile(t, connect, cr)
+	if got := cr.Spec.ForProvider.Tags; got != nil {
+		t.Errorf("late-initialized tags = %q, want unset", *got)
+	}
+	if got := cr.Status.AtProvider.Tags; !cmp.Equal(got, []string{"night\tdb", "web"}) {
+		t.Errorf("observed tags = %q, want one tag with a tab and one ordinary tag", got)
+	}
+	cr.Spec.ForProvider.Name = ptr.To("Renamed")
+	if reconcile(t, connect, cr).ResourceLateInitialized {
+		t.Error("second observation late-initialized the spec again")
+	}
+	updates := s.RequestsMatching(http.MethodPost, checks+checkID)
+	if len(updates) != 1 || updates[0].Body["tags"] != nil {
+		t.Errorf("updates = %+v, want a rename without tags", updates)
+	}
+}
+
 func TestLateInitialize(t *testing.T) {
 	cases := map[string]struct {
 		seed func(*healthcheckstest.Check)

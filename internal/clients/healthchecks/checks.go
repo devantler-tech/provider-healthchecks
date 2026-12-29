@@ -263,9 +263,10 @@ func ResolveChannels(channels []Channel, refs []string) ([]string, error) {
 	return SortedSet(out), nil
 }
 
-// SplitTags returns the tags of Healthchecks' space-separated tags string.
+// SplitTags follows Check.tags_list: only a literal space separates tags.
+// Other whitespace is trimmed at the edges but kept inside a tag.
 func SplitTags(s string) []string {
-	return strings.Fields(s)
+	return splitItems(s, " ")
 }
 
 // JoinTags returns tags in Healthchecks' space-separated form.
@@ -276,8 +277,12 @@ func JoinTags(tags []string) string {
 // SplitList returns the items of a comma-separated string, such as a check's
 // integrations or keywords, trimmed and without empty items.
 func SplitList(s string) []string {
+	return splitItems(s, ",")
+}
+
+func splitItems(s, separator string) []string {
 	var out []string
-	for _, item := range strings.Split(s, ",") {
+	for _, item := range strings.Split(s, separator) {
 		if item = strings.TrimSpace(item); item != "" {
 			out = append(out, item)
 		}
