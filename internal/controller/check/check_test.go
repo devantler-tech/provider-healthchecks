@@ -189,9 +189,8 @@ func TestObserve(t *testing.T) {
 	}
 }
 
-// TestObserveStatus proves what status.atProvider holds, and that no URL of
-// the check, the ping URL above all, reaches anything a reader of the
-// resource sees.
+// TestObserveStatus proves what status.atProvider holds, including the public
+// badge URL, while keeping ping and management URLs out of the resource.
 func TestObserveStatus(t *testing.T) {
 	s, connect := newExternal(t)
 	seed(s)
@@ -207,6 +206,7 @@ func TestObserveStatus(t *testing.T) {
 		LastPing:          "2026-12-07T10:00:00+00:00",
 		NextPing:          "2026-12-07T10:05:00+00:00",
 		NPings:            ptr.To[int64](42),
+		BadgeURL:          s.URL + "/b/2/" + checkID + ".svg",
 		Name:              "Prod heartbeat",
 		Slug:              slug,
 		Tags:              []string{"prod", "web"},
@@ -233,7 +233,7 @@ func TestObserveStatus(t *testing.T) {
 	}
 	for _, url := range []string{"hc-ping.com", "/api/v3/checks/" + checkID} {
 		if strings.Contains(string(data), url) {
-			t.Errorf("the resource holds a URL of the check (%s): %s", url, data)
+			t.Errorf("the resource holds a ping or management URL (%s): %s", url, data)
 		}
 	}
 }

@@ -30,7 +30,8 @@ the key crosses the cluster network in clear: use `https` unless you trust that 
 
 `status.atProvider` shows the check's UUID, `status` (`new`, `up`, `grace`, `down` or `paused`),
 `started`, `lastPing`, `nextPing`, `nPings`, its integrations as ids, and the current value of every
-field above.
+field above. When Healthchecks provides a public status badge URL, it appears in
+`status.atProvider.badgeUrl`.
 
 `Ready` tells you whether the provider found the check. A monitor can be down and still exist.
 If Healthchecks reports the check missing, `Ready` becomes false even under

@@ -25,6 +25,7 @@ type Check struct {
 	Desc              string  `json:"desc"`
 	Grace             int64   `json:"grace"`
 	NPings            int64   `json:"n_pings"`
+	BadgeURL          string  `json:"badge_url"`
 	Status            string  `json:"status"`
 	Started           bool    `json:"started"`
 	LastPing          *string `json:"last_ping"`

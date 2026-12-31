@@ -250,6 +250,7 @@ func observation(c *healthchecks.Check) v1alpha1.CheckObservation {
 		LastPing:          ptr.Deref(c.LastPing, ""),
 		NextPing:          ptr.Deref(c.NextPing, ""),
 		NPings:            ptr.To(c.NPings),
+		BadgeURL:          c.BadgeURL,
 		Name:              c.Name,
 		Slug:              c.Slug,
 		Tags:              healthchecks.SplitTags(c.Tags),
