@@ -159,6 +159,9 @@ type CheckObservation struct {
 	// NPings is how many pings the check has received.
 	NPings *int64 `json:"nPings,omitempty"`
 
+	// BadgeURL is the public address of the check's status badge.
+	BadgeURL string `json:"badgeUrl,omitempty"`
+
 	// Name of the check in Healthchecks.
 	Name string `json:"name,omitempty"`
 

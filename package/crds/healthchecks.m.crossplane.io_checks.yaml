@@ -274,6 +274,10 @@ spec:
                   connection secret. The UUID, which is also the external name, is enough to
                   ping the check, so limit who may read Check resources.
                 properties:
+                  badgeUrl:
+                    description: BadgeURL is the public address of the check's status
+                      badge.
+                    type: string
                   channels:
                     description: Channels are the ids of the integrations that notify
                       about the check.

@@ -691,7 +691,8 @@ func TestCheckLifecycle(t *testing.T) {
 	}
 
 	got, err := c.GetCheck(ctx, created.UUID)
-	if err != nil || got.UUID != created.UUID || got.Status != "new" || got.LastPing != nil {
+	wantBadgeURL := s.URL + "/b/2/" + created.UUID + ".svg"
+	if err != nil || got.UUID != created.UUID || got.Status != "new" || got.LastPing != nil || got.BadgeURL != wantBadgeURL {
 		t.Errorf("GetCheck = %+v, %v", got, err)
 	}
 
