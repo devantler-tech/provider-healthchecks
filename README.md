@@ -73,7 +73,10 @@ Download the install file and use [Cosign](https://docs.sigstore.dev/cosign/syst
 
 ```sh
 curl -fsSLo install.yaml https://raw.githubusercontent.com/devantler-tech/provider-healthchecks/main/examples/install.yaml
-package=$(sed -nE 's|^  package: (ghcr.io/devantler-tech/provider-healthchecks:v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p' install.yaml)
+package=$(awk '
+  $1 == "package:" &&
+  $2 ~ "^ghcr[.]io/devantler-tech/provider-healthchecks:v[0-9]+[.][0-9]+[.][0-9]+$" {print $2}
+' install.yaml)
 version=${package##*:}
 test -n "$version" && cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
