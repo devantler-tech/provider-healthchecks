@@ -167,6 +167,9 @@ vulnerability privately through
 [Report a vulnerability](https://github.com/devantler-tech/provider-healthchecks/security/advisories/new)
 instead.
 
+[Devantler Tech](https://devantler.tech/about/) maintains this provider. For help connecting
+Healthchecks to your systems, see [integration services](https://devantler.tech/integrations/).
+
 ## License
 
 Apache-2.0, see [`LICENSE`](LICENSE).
