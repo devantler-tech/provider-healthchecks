@@ -63,10 +63,10 @@ jobs:
           <title>Healthchecks provider icon preview</title>
           <style>
             body { display: flex; align-items: end; gap: 24px; margin: 20px; font: 14px sans-serif; }
-            figure { display: grid; justify-items: center; gap: 8px; margin: 0; }
+            .sample { display: grid; justify-items: center; gap: 8px; margin: 0; }
           </style>
-          <figure><img src="icon.svg" width="32" height="32" alt=""><figcaption>32 px</figcaption></figure>
-          <figure><img src="icon.svg" width="64" height="64" alt=""><figcaption>64 px</figcaption></figure>
+          <div class="sample"><img src="icon.svg" width="32" height="32" alt=""><span>32 px</span></div>
+          <div class="sample"><img src="icon.svg" width="64" height="64" alt=""><span>64 px</span></div>
           HTML
           firefox --headless --window-size 200,140 --screenshot "$preview_dir/icon-preview.png" \
             "file://$preview_dir/index.html"
