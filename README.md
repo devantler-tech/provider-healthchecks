@@ -48,7 +48,8 @@ kubectl get providers.pkg.crossplane.io provider-healthchecks
 
 The provider is ready when the second command shows `INSTALLED` and `HEALTHY` as `True`. Installing
 it only adds resource types to the cluster; nothing reaches Healthchecks until you configure
-credentials and create a resource.
+credentials and create a resource. To verify the package before installing, use the
+[signed-package steps below](#verify-the-package-before-installing).
 
 Crossplane turns on a provider's resource types only when a `ManagedResourceActivationPolicy`
 activates them. The default policy that Crossplane installs activates every type. If your Crossplane
@@ -64,6 +65,28 @@ spec:
   activate:
     - "*.healthchecks.m.crossplane.io"
 ```
+
+### Verify the package before installing
+
+Download the install file and use [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+3 to verify the version it declares against this repository's release workflow:
+
+```sh
+curl -fsSLo install.yaml https://raw.githubusercontent.com/devantler-tech/provider-healthchecks/main/examples/install.yaml
+package=$(awk '
+  $1 == "package:" &&
+  $2 ~ "^ghcr[.]io/devantler-tech/provider-healthchecks:v[0-9]+[.][0-9]+[.][0-9]+$" {print $2}
+' install.yaml)
+version=${package##*:}
+test -n "$version" && cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/devantler-tech/provider-healthchecks/.github/workflows/publish-provider-package.yml@refs/tags/$version" \
+  "$package"
+```
+
+After verification succeeds, take `docker-manifest-digest` from Cosign's output. In `install.yaml`,
+replace `:<version>` at the end of `spec.package` with `@<digest>`, then run
+`kubectl apply -f install.yaml`. This installs the exact package you verified.
 
 ## Configure
 
