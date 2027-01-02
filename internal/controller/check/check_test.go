@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/yaml"
 
 	"github.com/devantler-tech/provider-healthchecks/apis/v1alpha1"
 	"github.com/devantler-tech/provider-healthchecks/internal/clients/healthchecks"
@@ -792,5 +794,71 @@ func TestObserveOnlyCheckDisappears(t *testing.T) {
 			!present && (ready.Status != xpv2.Unavailable().Status || ready.Message == "") {
 			t.Errorf("present=%t: Ready = %+v", present, ready)
 		}
+	}
+}
+
+func TestObserveOnlyExample(t *testing.T) {
+	const path = "../../../examples/check-observe.yaml"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example v1alpha1.Check
+	if err := yaml.UnmarshalStrict(data, &example); err != nil {
+		t.Fatalf("decode %s: %v", path, err)
+	}
+	if got := example.GroupVersionKind(); got != v1alpha1.CheckGroupVersionKind {
+		t.Errorf("example kind = %s, want %s", got, v1alpha1.CheckGroupVersionKind)
+	}
+	if example.Namespace != "default" {
+		t.Errorf("example namespace = %q, want default", example.Namespace)
+	}
+	if got := meta.GetExternalName(&example); got != checkID {
+		t.Errorf("example external name = %q, want %q", got, checkID)
+	}
+	wantSpec := v1alpha1.CheckSpec{ManagedResourceSpec: xpv2.ManagedResourceSpec{
+		ManagementPolicies:      xpv2.ManagementPolicies{xpv2.ManagementActionObserve},
+		ProviderConfigReference: &xpv2.ProviderConfigReference{Kind: v1alpha1.ProviderConfigKind, Name: "healthchecks"},
+	}}
+	if diff := cmp.Diff(wantSpec, example.Spec); diff != "" {
+		t.Fatalf("example spec (-want +got):\n%s", diff)
+	}
+
+	for name, present := range map[string]bool{"Found": true, "Missing": false} {
+		t.Run(name, func(t *testing.T) {
+			s, connect := newExternal(t)
+			wantReady := xpv2.Unavailable().WithMessage("Healthchecks check not found")
+			var wantUUID, wantStatus string
+			if present {
+				remote := seed(s)
+				wantReady = xpv2.Available()
+				wantUUID, wantStatus = remote.UUID, remote.Status
+			}
+			cr := example.DeepCopy()
+			obs, err := connect().Observe(t.Context(), cr)
+			if err != nil || obs.ResourceExists != present || obs.ResourceUpToDate != present || obs.ResourceLateInitialized {
+				t.Errorf("Observe = %+v, %v, want exists and up to date both %t with no late initialization", obs, err, present)
+			}
+			if ready := cr.GetCondition(xpv2.TypeReady); !ready.Equal(wantReady) {
+				t.Errorf("Ready = %+v, want %+v", ready, wantReady)
+			}
+			if got := cr.Status.AtProvider; got.UUID != wantUUID || got.Status != wantStatus {
+				t.Errorf("status.atProvider UUID and status = %q, %q, want %q, %q", got.UUID, got.Status, wantUUID, wantStatus)
+			}
+			if diff := cmp.Diff(example.Spec, cr.Spec); diff != "" {
+				t.Errorf("spec changed during Observe (-before +after):\n%s", diff)
+			}
+			// The client can make additional reads to confirm a missing check.
+			s.Lock()
+			defer s.Unlock()
+			if len(s.Requests) == 0 || s.Requests[0].Path != checks+checkID {
+				t.Errorf("first request did not look up the example check: %+v", s.Requests)
+			}
+			for _, request := range s.Requests {
+				if request.Method != http.MethodGet {
+					t.Errorf("Observe sent a %s request to %s", request.Method, request.Path)
+				}
+			}
+		})
 	}
 }

@@ -1,0 +1,15 @@
+---
+apiVersion: healthchecks.m.crossplane.io/v1alpha1
+kind: Check
+metadata:
+  name: heartbeat-preview
+  namespace: default
+  annotations:
+    # Fictional check UUID. Keep the real value in a private manifest.
+    crossplane.io/external-name: 00000000-0000-4000-8000-0000000000aa
+spec:
+  managementPolicies: [Observe]
+  providerConfigRef:
+    kind: ProviderConfig
+    name: healthchecks
+  forProvider: {}

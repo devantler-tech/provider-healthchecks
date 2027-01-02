@@ -176,6 +176,29 @@ kubectl -n default get checks.healthchecks.m.crossplane.io prod-heartbeat \
   -o jsonpath='{.status.atProvider.lastPing}{"\n"}'
 ```
 
+### Preview an existing check
+
+Download [`examples/check-observe.yaml`](examples/check-observe.yaml) as `check-observe.yaml`.
+It uses the `healthchecks` ProviderConfig in `default`. Use the ProviderConfig for the
+project that already has the check. Replace the fictional external-name UUID with the
+check's UUID from Healthchecks. Keep the filled file out of Git and restrict access to
+the Kubernetes resource because the UUID can be used to ping the check.
+
+If a Crossplane `Check` already points to that UUID, use that resource instead of applying
+a second one. With `managementPolicies: [Observe]`, Crossplane reads the existing check
+and leaves its settings and heartbeat history alone.
+
+```sh
+kubectl apply -f check-observe.yaml
+kubectl -n default get checks.healthchecks.m.crossplane.io heartbeat-preview \
+  -o 'jsonpath=Ready={.status.conditions[?(@.type=="Ready")].status}{"\n"}Healthchecks status={.status.atProvider.status}{"\n"}'
+```
+
+`Ready=True` means the provider found the check. The Healthchecks status reports whether
+it is `new`, `up`, `grace`, `down` or `paused`. When the condition is blank, wait for the first
+reconciliation. If it is false and the check is missing, verify the UUID and the selected
+ProviderConfig. The Observe policy leaves a missing check absent.
+
 ## Deleting
 
 Deleting a `Check` deletes the check in Healthchecks, with its ping history. Integrations are not
