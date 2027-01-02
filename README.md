@@ -160,8 +160,8 @@ env:
 ```
 
 In a container that already has `curl`, run your job command before sending the ping. Replace
-`./run-job` with that command. If the job fails, `&&` leaves the check unpinged. Shell tracing is
-turned off and `curl` discards its output to keep the URL out of the logs.
+`./run-job` with that command. If it fails, `&&` skips the ping. The shell disables tracing and
+`curl` discards its output to keep the URL out of the logs.
 
 ```sh
 set +x
