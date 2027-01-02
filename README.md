@@ -145,6 +145,37 @@ The [reference](docs/reference.md) has [every field](docs/reference.md#the-field
 fields and existing checks are [handled](docs/reference.md#things-to-know), and the
 [rate limits](docs/reference.md#rate-limits) to mind with many checks.
 
+### Send the first heartbeat
+
+After the provider writes `prod-heartbeat-ping`, add this to your job's container. Run the job in the
+same namespace as the `Check` (`default` in the example).
+
+```yaml
+env:
+  - name: HEALTHCHECKS_PING_URL
+    valueFrom:
+      secretKeyRef:
+        name: prod-heartbeat-ping
+        key: pingURL
+```
+
+In a container that already has `curl`, run your job command before sending the ping. Replace
+`./run-job` with that command. If it fails, `&&` skips the ping. The shell disables tracing and
+`curl` discards its output to keep the URL out of the logs.
+
+```sh
+set +x
+./run-job && curl -q -fs --max-time 10 -o /dev/null -- "$HEALTHCHECKS_PING_URL"
+```
+
+Confirm receipt by looking for a new timestamp after the provider's next poll. This prints only
+`status.atProvider.lastPing`.
+
+```sh
+kubectl -n default get checks.healthchecks.m.crossplane.io prod-heartbeat \
+  -o jsonpath='{.status.atProvider.lastPing}{"\n"}'
+```
+
 ## Deleting
 
 Deleting a `Check` deletes the check in Healthchecks, with its ping history. Integrations are not
